@@ -6,11 +6,15 @@ import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import com.ayahstudio.app.data.QuranRepository
+import com.ayahstudio.app.data.QuranVerse
 import com.ayahstudio.app.databinding.ActivityMainBinding
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+
+    private val quranRepository = QuranRepository()
 
     private var selectedBackground: Uri? = null
     private var backgroundType: String? = null
@@ -33,8 +37,7 @@ class MainActivity : AppCompatActivity() {
         selectedBackground = uri
         backgroundType = type
 
-        binding.selectedFile.text =
-            "تم اختيار $type بنجاح"
+        binding.selectedFile.text = "تم اختيار $type بنجاح"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,6 +48,7 @@ class MainActivity : AppCompatActivity() {
 
         setupSurahList()
         setupBackgroundPickers()
+        setupFetchVersesButton()
         setupCreateButton()
     }
 
@@ -75,6 +79,75 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupFetchVersesButton() {
+
+        binding.fetchVersesButton.setOnClickListener {
+
+            val fromText = binding.verseFrom.text?.toString()?.trim()
+            val toText = binding.verseTo.text?.toString()?.trim()
+
+            val from = fromText?.toIntOrNull()
+            val to = toText?.toIntOrNull()
+
+            when {
+
+                from == null || to == null -> {
+                    binding.quranStatus.text =
+                        "أدخل رقم الآية بشكل صحيح"
+                }
+
+                from < 1 || to < from -> {
+                    binding.quranStatus.text =
+                        "نطاق الآيات غير صحيح"
+                }
+
+                else -> {
+
+                    val surahNumber =
+                        binding.surahSpinner.selectedItemPosition + 1
+
+                    binding.quranStatus.text =
+                        "جارٍ تحميل الآيات..."
+
+                    binding.quranPreview.text = ""
+
+                    binding.fetchVersesButton.isEnabled = false
+
+                    quranRepository.fetchVerses(
+                        surahNumber,
+                        from,
+                        to,
+                        object : QuranRepository.Callback {
+
+                            override fun onSuccess(
+                                verses: List<QuranVerse>
+                            ) {
+
+                                binding.fetchVersesButton.isEnabled = true
+
+                                binding.quranStatus.text =
+                                    "تم تحميل ${verses.size} آيات بنجاح"
+
+                                binding.quranPreview.text =
+                                    verses.joinToString("\n\n") {
+                                        "﴿${it.text}﴾ ۞"
+                                    }
+                            }
+
+                            override fun onError(message: String) {
+
+                                binding.fetchVersesButton.isEnabled = true
+
+                                binding.quranStatus.text = message
+                                binding.quranPreview.text = ""
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
     private fun setupCreateButton() {
 
         binding.createButton.setOnClickListener {
@@ -95,15 +168,12 @@ class MainActivity : AppCompatActivity() {
                     showMessage("أدخل رقم الآية بشكل صحيح")
                 }
 
-                from < 1 || to < 1 -> {
-                    showMessage("رقم الآية يجب أن يكون أكبر من صفر")
-                }
-
-                to < from -> {
-                    showMessage("رقم الآية الأخيرة يجب أن يكون أكبر من أو يساوي الأولى")
+                from < 1 || to < from -> {
+                    showMessage("نطاق الآيات غير صحيح")
                 }
 
                 else -> {
+
                     val selectedSurah =
                         binding.surahSpinner.selectedItem.toString()
 
@@ -112,7 +182,7 @@ class MainActivity : AppCompatActivity() {
                         "السورة: $selectedSurah\n" +
                         "الآيات: $from - $to\n" +
                         "الخلفية: $backgroundType\n" +
-                        "محرك إنشاء الفيديو سيُفعّل في المرحلة التالية"
+                        "سيتم تفعيل إنشاء الفيديو في المرحلة التالية"
                     )
                 }
             }
@@ -125,5 +195,10 @@ class MainActivity : AppCompatActivity() {
             message,
             Toast.LENGTH_LONG
         ).show()
+    }
+
+    override fun onDestroy() {
+        quranRepository.shutdown()
+        super.onDestroy()
     }
 }
