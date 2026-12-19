@@ -3,6 +3,7 @@ package com.ayahstudio.app.data
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -21,7 +22,10 @@ class QuranRepository {
     }
 
     private val executor = Executors.newSingleThreadExecutor()
-    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val mainHandler = Handler(
+        Looper.getMainLooper()
+    )
 
     private val baseUrl =
         "https://api.alquran.cloud/v1/surah"
@@ -32,13 +36,20 @@ class QuranRepository {
         toVerse: Int,
         callback: Callback
     ) {
+
         if (surahNumber !in 1..114) {
-            callback.onError("رقم السورة غير صحيح")
+            deliverError(
+                callback,
+                "رقم السورة غير صحيح"
+            )
             return
         }
 
         if (fromVerse < 1 || toVerse < fromVerse) {
-            callback.onError("نطاق الآيات غير صحيح")
+            deliverError(
+                callback,
+                "نطاق الآيات غير صحيح"
+            )
             return
         }
 
@@ -47,6 +58,7 @@ class QuranRepository {
             var connection: HttpURLConnection? = null
 
             try {
+
                 val url = URL(
                     "$baseUrl/$surahNumber/quran-uthmani"
                 )
@@ -55,18 +67,38 @@ class QuranRepository {
                     url.openConnection() as HttpURLConnection
 
                 connection.requestMethod = "GET"
+
                 connection.connectTimeout = 15000
-                connection.readTimeout = 15000
+                connection.readTimeout = 20000
+
+                connection.useCaches = false
+
                 connection.setRequestProperty(
                     "Accept",
                     "application/json"
                 )
 
+                connection.setRequestProperty(
+                    "User-Agent",
+                    "AyahStudio-Android"
+                )
+
                 val responseCode = connection.responseCode
 
                 if (responseCode != HttpURLConnection.HTTP_OK) {
-                    throw Exception(
-                        "فشل الاتصال بمصدر القرآن: $responseCode"
+
+                    val errorMessage = try {
+                        connection.errorStream
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
+                    } catch (_: Exception) {
+                        null
+                    }
+
+                    throw IOException(
+                        errorMessage
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "فشل الاتصال بمصدر القرآن: $responseCode"
                     )
                 }
 
@@ -77,19 +109,32 @@ class QuranRepository {
                 val json = JSONObject(response)
 
                 if (json.optInt("code") != 200) {
-                    throw Exception("تعذر الحصول على الآيات")
+                    throw IOException(
+                        "مصدر القرآن لم يُرجع استجابة صحيحة"
+                    )
                 }
 
                 val data = json.getJSONObject("data")
-                val ayahs = data.getJSONArray("ayahs")
 
-                val totalVerses = data.getInt("numberOfAyahs")
+                val returnedSurah =
+                    data.getInt("number")
+
+                if (returnedSurah != surahNumber) {
+                    throw IOException(
+                        "السورة المستلمة لا تطابق السورة المطلوبة"
+                    )
+                }
+
+                val totalVerses =
+                    data.getInt("numberOfAyahs")
 
                 if (toVerse > totalVerses) {
-                    throw Exception(
+                    throw IOException(
                         "هذه السورة تحتوي على $totalVerses آيات فقط"
                     )
                 }
+
+                val ayahs = data.getJSONArray("ayahs")
 
                 val result = mutableListOf<QuranVerse>()
 
@@ -102,18 +147,34 @@ class QuranRepository {
 
                     if (verseNumber in fromVerse..toVerse) {
 
+                        val verseText =
+                            ayah.getString("text")
+
+                        if (verseText.isBlank()) {
+                            throw IOException(
+                                "توجد آية فارغة في البيانات المستلمة"
+                            )
+                        }
+
                         result.add(
                             QuranVerse(
                                 surahNumber = surahNumber,
                                 verseNumber = verseNumber,
-                                text = ayah.getString("text")
+                                text = verseText
                             )
                         )
                     }
                 }
 
-                if (result.size != toVerse - fromVerse + 1) {
-                    throw Exception("البيانات المستلمة غير مكتملة")
+                val expectedCount =
+                    toVerse - fromVerse + 1
+
+                if (result.size != expectedCount) {
+                    throw IOException(
+                        "الآيات المستلمة غير مكتملة. " +
+                        "المطلوب: $expectedCount، " +
+                        "المستلم: ${result.size}"
+                    )
                 }
 
                 mainHandler.post {
@@ -122,15 +183,39 @@ class QuranRepository {
 
             } catch (e: Exception) {
 
-                mainHandler.post {
-                    callback.onError(
-                        e.message ?: "حدث خطأ أثناء جلب الآيات"
-                    )
+                val message = when (e) {
+
+                    is java.net.SocketTimeoutException ->
+                        "انتهت مهلة الاتصال. حاول مرة أخرى"
+
+                    is java.net.UnknownHostException ->
+                        "لا يوجد اتصال بالإنترنت أو تعذر الوصول للمصدر"
+
+                    is IOException ->
+                        e.message ?: "حدث خطأ أثناء تحميل الآيات"
+
+                    else ->
+                        "حدث خطأ غير متوقع أثناء تحميل الآيات"
                 }
 
+                deliverError(
+                    callback,
+                    message
+                )
+
             } finally {
+
                 connection?.disconnect()
             }
+        }
+    }
+
+    private fun deliverError(
+        callback: Callback,
+        message: String
+    ) {
+        mainHandler.post {
+            callback.onError(message)
         }
     }
 
