@@ -1,0 +1,1 @@
+# AYAH STUDIO ProGuard rules
