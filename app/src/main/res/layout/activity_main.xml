@@ -29,6 +29,7 @@
             android:textColor="@color/text_primary"
             android:textSize="16sp" />
 
+        <!-- الخلفية -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -60,6 +61,7 @@
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
+        <!-- اختيار السورة والآيات -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -106,6 +108,40 @@
                 android:textColorHint="@color/text_secondary" />
         </LinearLayout>
 
+        <!-- جلب الآيات -->
+        <Button
+            android:id="@+id/fetchVersesButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="عرض الآيات القرآنية" />
+
+        <!-- حالة جلب الآيات -->
+        <TextView
+            android:id="@+id/quranStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:text="ستظهر الآيات هنا بعد اختيار السورة"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+
+        <!-- معاينة النص القرآني -->
+        <TextView
+            android:id="@+id/quranPreview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@color/background"
+            android:gravity="center"
+            android:padding="18dp"
+            android:textColor="@color/text_primary"
+            android:textSize="23sp"
+            android:lineSpacingExtra="12dp"
+            android:textIsSelectable="true" />
+
+        <!-- إنشاء الفيديو -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -130,8 +166,9 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:gravity="center"
-            android:text="نسخة تأسيسية — ستضاف مكتبة القرآن والتلاوات ومحرك تصدير الفيديو في المراحل التالية."
+            android:text="AYAH STUDIO"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
+
     </LinearLayout>
 </ScrollView>
