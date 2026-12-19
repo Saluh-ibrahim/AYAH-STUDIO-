@@ -6,15 +6,28 @@ import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import com.ayahstudio.app.data.QuranRepository
 import com.ayahstudio.app.data.QuranVerse
 import com.ayahstudio.app.databinding.ActivityMainBinding
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
 
     private val quranRepository = QuranRepository()
+
+    private var audioPlayer: ExoPlayer? = null
+
+    private val audioExecutor = Executors.newSingleThreadExecutor()
+
+    private var audioRequestId = 0
 
     private var selectedBackground: Uri? = null
     private var backgroundType: String? = null
@@ -75,6 +88,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSurahList() {
+
         val surahs = resources.getStringArray(
             R.array.surah_names
         )
@@ -93,6 +107,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupReaderList() {
+
         val readers = listOf(
             "إسلام صبحي",
             "عبد الرحمن مسعد",
@@ -118,6 +133,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupVideoSizeList() {
+
         val sizes = listOf(
             "عمودي 9:16",
             "مربع 1:1",
@@ -138,6 +154,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupBackgroundPickers() {
+
         binding.pickImageButton.setOnClickListener {
             imagePicker.launch("image/*")
         }
@@ -148,6 +165,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setBackground(uri: Uri, type: String) {
+
         selectedBackground = uri
         backgroundType = type
 
@@ -155,12 +173,14 @@ class MainActivity : AppCompatActivity() {
             "تم اختيار $type بنجاح"
 
         if (type == "صورة") {
+
             binding.previewBackgroundImage.setImageURI(uri)
 
             binding.previewStatus.text =
                 "تم عرض الصورة في المعاينة"
 
         } else {
+
             binding.previewBackgroundImage.setImageURI(null)
 
             binding.previewStatus.text =
@@ -189,15 +209,11 @@ class MainActivity : AppCompatActivity() {
             when {
 
                 from == null || to == null -> {
-                    showQuranError(
-                        "أدخل رقم الآية بشكل صحيح"
-                    )
+                    showQuranError("أدخل رقم الآية بشكل صحيح")
                 }
 
                 from < 1 || to < from -> {
-                    showQuranError(
-                        "نطاق الآيات غير صحيح"
-                    )
+                    showQuranError("نطاق الآيات غير صحيح")
                 }
 
                 to > totalVerses -> {
@@ -209,6 +225,7 @@ class MainActivity : AppCompatActivity() {
                 else -> {
 
                     requestId++
+
                     val currentRequestId = requestId
 
                     loadedVerses = emptyList()
@@ -220,6 +237,7 @@ class MainActivity : AppCompatActivity() {
                         "جارٍ تحميل الآيات..."
 
                     binding.quranPreview.text = ""
+
                     binding.fetchVersesButton.isEnabled = false
 
                     quranRepository.fetchVerses(
@@ -239,8 +257,7 @@ class MainActivity : AppCompatActivity() {
 
                                 binding.fetchVersesButton.isEnabled = true
 
-                                val expectedCount =
-                                    to - from + 1
+                                val expectedCount = to - from + 1
 
                                 if (verses.size != expectedCount) {
 
@@ -292,6 +309,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showQuranError(message: String) {
+
         loadedVerses = emptyList()
         loadedSurahNumber = null
         loadedFromVerse = null
@@ -304,21 +322,249 @@ class MainActivity : AppCompatActivity() {
         binding.fetchVersesButton.isEnabled = true
     }
 
+    private fun getReaderEdition(reader: String): String? {
+
+        return when (reader) {
+
+            "مشاري العفاسي" ->
+                "ar.alafasy"
+
+            "عبد الباسط عبد الصمد" ->
+                "ar.abdulbasit"
+
+            "محمود خليل الحصري" ->
+                "ar.husary"
+
+            else -> null
+        }
+    }
+
     private fun setupRecitationButtons() {
 
         binding.playRecitationButton.setOnClickListener {
 
+            val from = binding.verseFrom.text
+                ?.toString()
+                ?.toIntOrNull()
+
+            val to = binding.verseTo.text
+                ?.toString()
+                ?.toIntOrNull()
+
+            val surahNumber =
+                binding.surahSpinner.selectedItemPosition + 1
+
+            if (from == null || to == null ||
+                from < 1 || to < from ||
+                to > surahVerseCounts[surahNumber - 1]
+            ) {
+
+                showMessage("أدخل نطاق الآيات بشكل صحيح أولاً")
+                return@setOnClickListener
+            }
+
             val reader =
                 binding.readerSpinner.selectedItem.toString()
 
-            binding.readerStatus.text =
-                "تم اختيار $reader. تشغيل التلاوة سيُفعّل في المرحلة القادمة"
+            val edition = getReaderEdition(reader)
+
+            if (edition == null) {
+
+                binding.readerStatus.text =
+                    "التسجيل الصوتي لهذا القارئ لم يُربط بعد"
+
+                showMessage(
+                    "سيتم إضافة تسجيلات هذا القارئ عند توفر مصدر صوت موثوق"
+                )
+
+                return@setOnClickListener
+            }
+
+            playRecitation(
+                surahNumber,
+                from,
+                to,
+                edition,
+                reader
+            )
         }
 
         binding.stopRecitationButton.setOnClickListener {
 
+            audioRequestId++
+
+            audioPlayer?.stop()
+            audioPlayer?.clearMediaItems()
+
             binding.readerStatus.text =
-                "لا يوجد تسجيل قيد التشغيل"
+                "تم إيقاف التلاوة"
+        }
+    }
+
+    private fun playRecitation(
+        surahNumber: Int,
+        fromVerse: Int,
+        toVerse: Int,
+        edition: String,
+        reader: String
+    ) {
+
+        audioRequestId++
+
+        val currentRequestId = audioRequestId
+
+        audioPlayer?.stop()
+        audioPlayer?.clearMediaItems()
+
+        binding.readerStatus.text =
+            "جارٍ تحميل تلاوة $reader..."
+
+        audioExecutor.execute {
+
+            var connection: HttpURLConnection? = null
+
+            try {
+
+                val url = URL(
+                    "https://api.alquran.cloud/v1/surah/" +
+                    "$surahNumber/$edition"
+                )
+
+                connection =
+                    url.openConnection() as HttpURLConnection
+
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 20000
+
+                connection.setRequestProperty(
+                    "Accept",
+                    "application/json"
+                )
+
+                val responseCode = connection.responseCode
+
+                if (responseCode != HttpURLConnection.HTTP_OK) {
+                    throw Exception(
+                        "تعذر تحميل التلاوة: $responseCode"
+                    )
+                }
+
+                val response = connection.inputStream
+                    .bufferedReader(Charsets.UTF_8)
+                    .use { it.readText() }
+
+                val json = JSONObject(response)
+
+                if (json.optInt("code") != 200) {
+                    throw Exception("مصدر التلاوة لم يُرجع بيانات صحيحة")
+                }
+
+                val data = json.getJSONObject("data")
+                val ayahs = data.getJSONArray("ayahs")
+
+                val mediaItems = mutableListOf<MediaItem>()
+
+                for (i in 0 until ayahs.length()) {
+
+                    val ayah = ayahs.getJSONObject(i)
+
+                    val verseNumber =
+                        ayah.getInt("numberInSurah")
+
+                    if (verseNumber in fromVerse..toVerse) {
+
+                        val audioUrl = ayah.optString("audio")
+
+                        if (audioUrl.isNotBlank()) {
+
+                            mediaItems.add(
+                                MediaItem.fromUri(audioUrl)
+                            )
+                        }
+                    }
+                }
+
+                val expectedCount =
+                    toVerse - fromVerse + 1
+
+                if (mediaItems.size != expectedCount) {
+                    throw Exception(
+                        "التسجيلات الصوتية المستلمة غير مكتملة"
+                    )
+                }
+
+                runOnUiThread {
+
+                    if (currentRequestId != audioRequestId) {
+                        return@runOnUiThread
+                    }
+
+                    if (audioPlayer == null) {
+
+                        audioPlayer = ExoPlayer.Builder(
+                            this@MainActivity
+                        ).build()
+
+                        audioPlayer?.addListener(
+                            object : Player.Listener {
+
+                                override fun onPlaybackStateChanged(
+                                    playbackState: Int
+                                ) {
+
+                                    if (playbackState ==
+                                        Player.STATE_ENDED
+                                    ) {
+
+                                        binding.readerStatus.text =
+                                            "انتهت التلاوة"
+                                    }
+                                }
+
+                                override fun onPlayerError(
+                                    error: androidx.media3.common.PlaybackException
+                                ) {
+
+                                    binding.readerStatus.text =
+                                        "تعذر تشغيل التسجيل الصوتي"
+
+                                    showMessage(
+                                        "حدث خطأ أثناء تشغيل التلاوة"
+                                    )
+                                }
+                            }
+                        )
+                    }
+
+                    audioPlayer?.setMediaItems(mediaItems)
+                    audioPlayer?.prepare()
+                    audioPlayer?.play()
+
+                    binding.readerStatus.text =
+                        "يتم تشغيل تلاوة $reader"
+                }
+
+            } catch (e: Exception) {
+
+                runOnUiThread {
+
+                    if (currentRequestId != audioRequestId) {
+                        return@runOnUiThread
+                    }
+
+                    binding.readerStatus.text =
+                        "تعذر تحميل التلاوة"
+
+                    showMessage(
+                        e.message ?: "حدث خطأ أثناء تحميل الصوت"
+                    )
+                }
+
+            } finally {
+
+                connection?.disconnect()
+            }
         }
     }
 
@@ -397,6 +643,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMessage(message: String) {
+
         Toast.makeText(
             this,
             message,
@@ -405,8 +652,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+
         requestId++
+        audioRequestId++
+
         quranRepository.shutdown()
+
+        audioExecutor.shutdown()
+
+        audioPlayer?.release()
+        audioPlayer = null
+
         super.onDestroy()
     }
 }
