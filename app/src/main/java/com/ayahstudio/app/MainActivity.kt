@@ -4,8 +4,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.ArrayAdapter
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import com.ayahstudio.app.data.QuranRepository
 import com.ayahstudio.app.data.QuranVerse
 import com.ayahstudio.app.databinding.ActivityMainBinding
@@ -21,24 +21,13 @@ class MainActivity : AppCompatActivity() {
 
     private val imagePicker =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            uri?.let {
-                setBackground(it, "صورة")
-            }
+            uri?.let { setBackground(it, "صورة") }
         }
 
     private val videoPicker =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            uri?.let {
-                setBackground(it, "فيديو")
-            }
+            uri?.let { setBackground(it, "فيديو") }
         }
-
-    private fun setBackground(uri: Uri, type: String) {
-        selectedBackground = uri
-        backgroundType = type
-
-        binding.selectedFile.text = "تم اختيار $type بنجاح"
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,8 +36,11 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         setupSurahList()
+        setupReaderList()
+        setupVideoSizeList()
         setupBackgroundPickers()
         setupFetchVersesButton()
+        setupRecitationButtons()
         setupCreateButton()
     }
 
@@ -68,8 +60,52 @@ class MainActivity : AppCompatActivity() {
         binding.surahSpinner.adapter = adapter
     }
 
-    private fun setupBackgroundPickers() {
+    private fun setupReaderList() {
+        val readers = listOf(
+            "إسلام صبحي",
+            "عبد الرحمن مسعد",
+            "منصور السالمي",
+            "مشاري العفاسي",
+            "ماهر المعيقلي",
+            "عبد الباسط عبد الصمد",
+            "محمود خليل الحصري",
+            "سعد الغامدي"
+        )
 
+        val adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            readers
+        )
+
+        adapter.setDropDownViewResource(
+            android.R.layout.simple_spinner_dropdown_item
+        )
+
+        binding.readerSpinner.adapter = adapter
+    }
+
+    private fun setupVideoSizeList() {
+        val sizes = listOf(
+            "عمودي 9:16",
+            "مربع 1:1",
+            "أفقي 16:9"
+        )
+
+        val adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            sizes
+        )
+
+        adapter.setDropDownViewResource(
+            android.R.layout.simple_spinner_dropdown_item
+        )
+
+        binding.videoSizeSpinner.adapter = adapter
+    }
+
+    private fun setupBackgroundPickers() {
         binding.pickImageButton.setOnClickListener {
             imagePicker.launch("image/*")
         }
@@ -79,18 +115,29 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupFetchVersesButton() {
+    private fun setBackground(uri: Uri, type: String) {
+        selectedBackground = uri
+        backgroundType = type
 
+        binding.selectedFile.text = "تم اختيار $type بنجاح"
+
+        if (type == "صورة") {
+            binding.previewBackgroundImage.setImageURI(uri)
+            binding.previewStatus.text = "تم عرض الصورة في المعاينة"
+        } else {
+            binding.previewBackgroundImage.setImageURI(null)
+            binding.previewStatus.text =
+                "تم اختيار الفيديو. ستتم إضافة معاينة الفيديو لاحقاً"
+        }
+    }
+
+    private fun setupFetchVersesButton() {
         binding.fetchVersesButton.setOnClickListener {
 
-            val fromText = binding.verseFrom.text?.toString()?.trim()
-            val toText = binding.verseTo.text?.toString()?.trim()
-
-            val from = fromText?.toIntOrNull()
-            val to = toText?.toIntOrNull()
+            val from = binding.verseFrom.text?.toString()?.toIntOrNull()
+            val to = binding.verseTo.text?.toString()?.toIntOrNull()
 
             when {
-
                 from == null || to == null -> {
                     binding.quranStatus.text =
                         "أدخل رقم الآية بشكل صحيح"
@@ -102,15 +149,11 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 else -> {
-
                     val surahNumber =
                         binding.surahSpinner.selectedItemPosition + 1
 
-                    binding.quranStatus.text =
-                        "جارٍ تحميل الآيات..."
-
+                    binding.quranStatus.text = "جارٍ تحميل الآيات..."
                     binding.quranPreview.text = ""
-
                     binding.fetchVersesButton.isEnabled = false
 
                     quranRepository.fetchVerses(
@@ -119,25 +162,22 @@ class MainActivity : AppCompatActivity() {
                         to,
                         object : QuranRepository.Callback {
 
-                            override fun onSuccess(
-                                verses: List<QuranVerse>
-                            ) {
-
+                            override fun onSuccess(verses: List<QuranVerse>) {
                                 binding.fetchVersesButton.isEnabled = true
+
+                                val text = verses.joinToString("\n\n") {
+                                    "﴿${it.text}﴾ ۞"
+                                }
 
                                 binding.quranStatus.text =
                                     "تم تحميل ${verses.size} آيات بنجاح"
 
-                                binding.quranPreview.text =
-                                    verses.joinToString("\n\n") {
-                                        "﴿${it.text}﴾ ۞"
-                                    }
+                                binding.quranPreview.text = text
+                                binding.previewText.text = text
                             }
 
                             override fun onError(message: String) {
-
                                 binding.fetchVersesButton.isEnabled = true
-
                                 binding.quranStatus.text = message
                                 binding.quranPreview.text = ""
                             }
@@ -148,41 +188,48 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupCreateButton() {
+    private fun setupRecitationButtons() {
+        binding.playRecitationButton.setOnClickListener {
+            val reader = binding.readerSpinner.selectedItem.toString()
 
+            binding.readerStatus.text =
+                "تم اختيار $reader. تشغيل التسجيل سيُفعّل في المرحلة القادمة"
+        }
+
+        binding.stopRecitationButton.setOnClickListener {
+            binding.readerStatus.text = "لا يوجد تسجيل قيد التشغيل"
+        }
+    }
+
+    private fun setupCreateButton() {
         binding.createButton.setOnClickListener {
 
-            val fromText = binding.verseFrom.text?.toString()?.trim()
-            val toText = binding.verseTo.text?.toString()?.trim()
-
-            val from = fromText?.toIntOrNull()
-            val to = toText?.toIntOrNull()
+            val from = binding.verseFrom.text?.toString()?.toIntOrNull()
+            val to = binding.verseTo.text?.toString()?.toIntOrNull()
 
             when {
-
-                selectedBackground == null -> {
+                selectedBackground == null ->
                     showMessage("اختر صورة أو فيديو للخلفية أولاً")
-                }
 
-                from == null || to == null -> {
-                    showMessage("أدخل رقم الآية بشكل صحيح")
-                }
+                from == null || to == null ->
+                    showMessage("أدخل أرقام الآيات بشكل صحيح")
 
-                from < 1 || to < from -> {
+                from < 1 || to < from ->
                     showMessage("نطاق الآيات غير صحيح")
-                }
 
                 else -> {
-
-                    val selectedSurah =
-                        binding.surahSpinner.selectedItem.toString()
+                    val surah = binding.surahSpinner.selectedItem.toString()
+                    val reader = binding.readerSpinner.selectedItem.toString()
+                    val size = binding.videoSizeSpinner.selectedItem.toString()
 
                     showMessage(
-                        "تم حفظ اختياراتك بنجاح\n" +
-                        "السورة: $selectedSurah\n" +
+                        "تم حفظ الإعدادات:\n" +
+                        "السورة: $surah\n" +
                         "الآيات: $from - $to\n" +
+                        "القارئ: $reader\n" +
+                        "الأبعاد: $size\n" +
                         "الخلفية: $backgroundType\n" +
-                        "سيتم تفعيل إنشاء الفيديو في المرحلة التالية"
+                        "محرك إنشاء الفيديو سيُضاف في المرحلة القادمة"
                     )
                 }
             }
@@ -190,11 +237,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMessage(message: String) {
-        Toast.makeText(
-            this,
-            message,
-            Toast.LENGTH_LONG
-        ).show()
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     override fun onDestroy() {
