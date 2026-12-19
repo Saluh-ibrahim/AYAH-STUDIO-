@@ -9,7 +9,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="22dp">
+        android:padding="20dp">
+
+        <!-- رأس التطبيق -->
 
         <TextView
             android:layout_width="match_parent"
@@ -25,11 +27,12 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:gravity="center"
-            android:text="اصنع فيديو قرآنيّاً بسهولة"
+            android:text="استوديو صناعة المحتوى القرآني"
             android:textColor="@color/text_primary"
-            android:textSize="16sp" />
+            android:textSize="15sp" />
 
-        <!-- الخلفية -->
+        <!-- 1 الخلفيات -->
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -61,12 +64,13 @@
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
-        <!-- اختيار السورة والآيات -->
+        <!-- 2 القرآن الكريم -->
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="26dp"
-            android:text="٢. اختر السورة ونطاق الآيات"
+            android:text="٢. القرآن الكريم"
             android:textColor="@color/gold"
             android:textSize="19sp"
             android:textStyle="bold" />
@@ -108,15 +112,13 @@
                 android:textColorHint="@color/text_secondary" />
         </LinearLayout>
 
-        <!-- جلب الآيات -->
         <Button
             android:id="@+id/fetchVersesButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
             android:text="عرض الآيات القرآنية" />
 
-        <!-- حالة جلب الآيات -->
         <TextView
             android:id="@+id/quranStatus"
             android:layout_width="match_parent"
@@ -127,7 +129,6 @@
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
-        <!-- معاينة النص القرآني -->
         <TextView
             android:id="@+id/quranPreview"
             android:layout_width="match_parent"
@@ -141,34 +142,153 @@
             android:lineSpacingExtra="12dp"
             android:textIsSelectable="true" />
 
-        <!-- إنشاء الفيديو -->
+        <!-- 3 القراء -->
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="٣. إنشاء الفيديو"
+            android:layout_marginTop="28dp"
+            android:text="٣. اختر القارئ"
             android:textColor="@color/gold"
             android:textSize="19sp"
             android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/createButton"
+        <Spinner
+            android:id="@+id/readerSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="@color/gold" />
+
+        <TextView
+            android:id="@+id/readerStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="اختر قارئاً للاستماع إلى تلاوته"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/playRecitationButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="تشغيل التلاوة" />
+
+            <Button
+                android:id="@+id/stopRecitationButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:text="إيقاف" />
+
+        </LinearLayout>
+
+        <!-- 4 المعاينة -->
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:text="٤. معاينة التصميم"
+            android:textColor="@color/gold"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:id="@+id/previewFrame"
+            android:layout_width="match_parent"
+            android:layout_height="300dp"
+            android:layout_marginTop="12dp"
+            android:background="#10251D">
+
+            <ImageView
+                android:id="@+id/previewBackgroundImage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="centerCrop"
+                android:contentDescription="خلفية معاينة الفيديو" />
+
+            <TextView
+                android:id="@+id/previewText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:padding="20dp"
+                android:text="بسم الله الرحمن الرحيم"
+                android:textColor="#FFFFFF"
+                android:textSize="25sp"
+                android:textStyle="bold" />
+
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/previewStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="معاينة التصميم ستظهر هنا"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
+
+        <!-- 5 إعدادات الفيديو -->
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:text="٥. إعدادات الفيديو"
+            android:textColor="@color/gold"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/videoSizeSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="@color/gold" />
+
+        <CheckBox
+            android:id="@+id/translationCheckBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="إظهار ترجمة الآيات"
+            android:textColor="@color/text_primary" />
+
+        <!-- 6 إنشاء الفيديو -->
+
+        <Button
+            android:id="@+id/createButton"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:layout_marginTop="24dp"
             android:backgroundTint="@color/gold"
             android:text="إنشاء الفيديو تلقائياً"
             android:textColor="@color/background"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="20dp"
             android:gravity="center"
             android:text="AYAH STUDIO"
             android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
     </LinearLayout>
+
 </ScrollView>
