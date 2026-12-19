@@ -48,6 +48,5 @@ implementation("androidx.activity:activity-ktx:1.10.0")
 implementation("androidx.constraintlayout:constraintlayout:2.2.0")
 
 // مشغل التلاوات الصوتية
-implementation("androidx.media3:media3-exoplayer:1.11.1")
-
+implementation("androidx.media3:media3-exoplayer:1.5.1")
 }
