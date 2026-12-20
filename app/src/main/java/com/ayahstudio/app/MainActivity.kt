@@ -2,6 +2,8 @@ package com.ayahstudio.app
 
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -81,6 +83,7 @@ class MainActivity : AppCompatActivity() {
         setupSurahList()
         setupReaderList()
         setupVideoSizeList()
+        setupPreviewSize()
         setupBackgroundPickers()
         setupFetchVersesButton()
         setupRecitationButtons()
@@ -151,6 +154,67 @@ class MainActivity : AppCompatActivity() {
         )
 
         binding.videoSizeSpinner.adapter = adapter
+    }
+
+    private fun setupPreviewSize() {
+
+        binding.videoSizeSpinner.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
+
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    updatePreviewSize(position)
+                }
+
+                override fun onNothingSelected(
+                    parent: AdapterView<*>?
+                ) {
+                }
+            }
+
+        binding.previewFrame.post {
+            updatePreviewSize(
+                binding.videoSizeSpinner.selectedItemPosition
+            )
+        }
+    }
+
+    private fun updatePreviewSize(position: Int) {
+
+        binding.previewFrame.post {
+
+            val frameWidth = binding.previewFrame.width
+
+            if (frameWidth <= 0) return@post
+
+            val ratio = when (position) {
+
+                0 -> 16f / 9f
+
+                1 -> 1f
+
+                2 -> 9f / 16f
+
+                else -> 16f / 9f
+            }
+
+            val newHeight = (frameWidth * ratio).toInt()
+
+            val params = binding.previewFrame.layoutParams
+
+            if (params.height != newHeight) {
+
+                params.height = newHeight
+
+                binding.previewFrame.layoutParams = params
+            }
+
+            binding.previewFrame.requestLayout()
+        }
     }
 
     private fun setupBackgroundPickers() {
@@ -237,6 +301,7 @@ class MainActivity : AppCompatActivity() {
                         "جارٍ تحميل الآيات..."
 
                     binding.quranPreview.text = ""
+                    binding.previewText.text = ""
 
                     binding.fetchVersesButton.isEnabled = false
 
@@ -273,15 +338,10 @@ class MainActivity : AppCompatActivity() {
                                 loadedFromVerse = from
                                 loadedToVerse = to
 
-                                val text = verses.joinToString("\n\n") {
-                                    "﴿${it.text}﴾ ۞"
-                                }
-
                                 binding.quranStatus.text =
                                     "تم تحميل ${verses.size} آيات بنجاح"
 
-                                binding.quranPreview.text = text
-                                binding.previewText.text = text
+                                showVerseInPreview(0)
                             }
 
                             override fun onError(message: String) {
@@ -306,6 +366,33 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun showVerseInPreview(index: Int) {
+
+        if (index !in loadedVerses.indices) return
+
+        val verse = loadedVerses[index]
+
+        val surahName =
+            binding.surahSpinner.selectedItem.toString()
+
+        val verseNumber = verse.verseNumber
+
+        val verseText =
+            "﴿${verse.text}﴾"
+
+        val information =
+            "$surahName • الآية $verseNumber"
+
+        binding.quranPreview.text =
+            "$information\n\n$verseText"
+
+        binding.previewText.text =
+            "$verseText\n\n$information"
+
+        binding.previewStatus.text =
+            "الآية ${index + 1} من ${loadedVerses.size}"
     }
 
     private fun showQuranError(message: String) {
@@ -628,41 +715,4 @@ class MainActivity : AppCompatActivity() {
                         binding.videoSizeSpinner.selectedItem.toString()
 
                     showMessage(
-                        "تم التحقق من إعدادات الفيديو:\n" +
-                        "السورة: $surah\n" +
-                        "الآيات: $from - $to\n" +
-                        "القارئ: $reader\n" +
-                        "الأبعاد: $size\n" +
-                        "الخلفية: $backgroundType\n" +
-                        "الآيات جاهزة للمرحلة التالية.\n" +
-                        "محرك إنشاء الفيديو سيُضاف لاحقاً."
-                    )
-                }
-            }
-        }
-    }
-
-    private fun showMessage(message: String) {
-
-        Toast.makeText(
-            this,
-            message,
-            Toast.LENGTH_LONG
-        ).show()
-    }
-
-    override fun onDestroy() {
-
-        requestId++
-        audioRequestId++
-
-        quranRepository.shutdown()
-
-        audioExecutor.shutdown()
-
-        audioPlayer?.release()
-        audioPlayer = null
-
-        super.onDestroy()
-    }
-}
+        
