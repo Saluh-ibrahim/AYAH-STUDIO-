@@ -49,4 +49,8 @@ implementation("androidx.constraintlayout:constraintlayout:2.2.0")
 
 // مشغل التلاوات الصوتية
 implementation("androidx.media3:media3-exoplayer:1.5.1")
+
+// محرك معالجة وتصدير الفيديو
+implementation("androidx.media3:media3-transformer:1.5.1")
+
 }
