@@ -6,8 +6,8 @@ import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -25,11 +25,12 @@ class MainActivity : AppCompatActivity() {
 
     private val quranRepository = QuranRepository()
 
-    private var audioPlayer: ExoPlayer? = null
-
     private val audioExecutor = Executors.newSingleThreadExecutor()
 
+    private var audioPlayer: ExoPlayer? = null
+
     private var audioRequestId = 0
+    private var requestId = 0
 
     private var selectedBackground: Uri? = null
     private var backgroundType: String? = null
@@ -38,8 +39,6 @@ class MainActivity : AppCompatActivity() {
     private var loadedSurahNumber: Int? = null
     private var loadedFromVerse: Int? = null
     private var loadedToVerse: Int? = null
-
-    private var requestId = 0
 
     private val surahVerseCounts = intArrayOf(
         7, 286, 200, 176, 120, 165, 206, 75, 129, 109,
@@ -88,6 +87,14 @@ class MainActivity : AppCompatActivity() {
         setupFetchVersesButton()
         setupRecitationButtons()
         setupCreateButton()
+    }
+
+    private fun showMessage(message: String) {
+        Toast.makeText(
+            this,
+            message,
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun setupSurahList() {
@@ -192,13 +199,9 @@ class MainActivity : AppCompatActivity() {
             if (frameWidth <= 0) return@post
 
             val ratio = when (position) {
-
                 0 -> 16f / 9f
-
                 1 -> 1f
-
                 2 -> 9f / 16f
-
                 else -> 16f / 9f
             }
 
@@ -207,9 +210,7 @@ class MainActivity : AppCompatActivity() {
             val params = binding.previewFrame.layoutParams
 
             if (params.height != newHeight) {
-
                 params.height = newHeight
-
                 binding.previewFrame.layoutParams = params
             }
 
@@ -273,11 +274,15 @@ class MainActivity : AppCompatActivity() {
             when {
 
                 from == null || to == null -> {
-                    showQuranError("أدخل رقم الآية بشكل صحيح")
+                    showQuranError(
+                        "أدخل رقم الآية بشكل صحيح"
+                    )
                 }
 
                 from < 1 || to < from -> {
-                    showQuranError("نطاق الآيات غير صحيح")
+                    showQuranError(
+                        "نطاق الآيات غير صحيح"
+                    )
                 }
 
                 to > totalVerses -> {
@@ -377,13 +382,11 @@ class MainActivity : AppCompatActivity() {
         val surahName =
             binding.surahSpinner.selectedItem.toString()
 
-        val verseNumber = verse.verseNumber
-
         val verseText =
             "﴿${verse.text}﴾"
 
         val information =
-            "$surahName • الآية $verseNumber"
+            "$surahName • الآية ${verse.verseNumber}"
 
         binding.quranPreview.text =
             "$information\n\n$verseText"
@@ -441,12 +444,18 @@ class MainActivity : AppCompatActivity() {
             val surahNumber =
                 binding.surahSpinner.selectedItemPosition + 1
 
-            if (from == null || to == null ||
-                from < 1 || to < from ||
+            if (
+                from == null ||
+                to == null ||
+                from < 1 ||
+                to < from ||
                 to > surahVerseCounts[surahNumber - 1]
             ) {
 
-                showMessage("أدخل نطاق الآيات بشكل صحيح أولاً")
+                showMessage(
+                    "أدخل نطاق الآيات بشكل صحيح أولاً"
+                )
+
                 return@setOnClickListener
             }
 
@@ -523,6 +532,7 @@ class MainActivity : AppCompatActivity() {
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 15000
                 connection.readTimeout = 20000
+                connection.useCaches = false
 
                 connection.setRequestProperty(
                     "Accept",
@@ -544,7 +554,9 @@ class MainActivity : AppCompatActivity() {
                 val json = JSONObject(response)
 
                 if (json.optInt("code") != 200) {
-                    throw Exception("مصدر التلاوة لم يُرجع بيانات صحيحة")
+                    throw Exception(
+                        "مصدر التلاوة لم يُرجع بيانات صحيحة"
+                    )
                 }
 
                 val data = json.getJSONObject("data")
@@ -564,7 +576,6 @@ class MainActivity : AppCompatActivity() {
                         val audioUrl = ayah.optString("audio")
 
                         if (audioUrl.isNotBlank()) {
-
                             mediaItems.add(
                                 MediaItem.fromUri(audioUrl)
                             )
@@ -600,10 +611,10 @@ class MainActivity : AppCompatActivity() {
                                     playbackState: Int
                                 ) {
 
-                                    if (playbackState ==
+                                    if (
+                                        playbackState ==
                                         Player.STATE_ENDED
                                     ) {
-
                                         binding.readerStatus.text =
                                             "انتهت التلاوة"
                                     }
@@ -649,7 +660,6 @@ class MainActivity : AppCompatActivity() {
                 }
 
             } finally {
-
                 connection?.disconnect()
             }
         }
@@ -714,5 +724,37 @@ class MainActivity : AppCompatActivity() {
                     val size =
                         binding.videoSizeSpinner.selectedItem.toString()
 
+                    val translationStatus =
+                        if (binding.translationCheckBox.isChecked) {
+                            "مفعّلة"
+                        } else {
+                            "غير مفعّلة"
+                        }
+
                     showMessage(
-        
+                        "تم التحقق من الإعدادات.\n" +
+                        "السورة: $surah\n" +
+                        "القارئ: $reader\n" +
+                        "المقاس: $size\n" +
+                        "الترجمة: $translationStatus\n" +
+                        "محرك تصدير الفيديو سيُضاف لاحقاً."
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+
+        audioRequestId++
+        requestId++
+
+        audioPlayer?.release()
+        audioPlayer = null
+
+        audioExecutor.shutdown()
+        quranRepository.shutdown()
+
+        super.onDestroy()
+    }
+}
