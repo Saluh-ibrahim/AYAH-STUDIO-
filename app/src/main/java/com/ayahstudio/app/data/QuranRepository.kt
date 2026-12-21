@@ -11,7 +11,8 @@ import java.util.concurrent.Executors
 data class QuranVerse(
     val surahNumber: Int,
     val verseNumber: Int,
-    val text: String
+    val text: String,
+    val translation: String = ""
 )
 
 class QuranRepository {
@@ -30,6 +31,8 @@ class QuranRepository {
     private val baseUrl =
         "https://api.alquran.cloud/v1/surah"
 
+    private val translationEdition = "en.sahih"
+
     fun fetchVerses(
         surahNumber: Int,
         fromVerse: Int,
@@ -38,95 +41,48 @@ class QuranRepository {
     ) {
 
         if (surahNumber !in 1..114) {
-            deliverError(
-                callback,
-                "رقم السورة غير صحيح"
-            )
+            deliverError(callback, "رقم السورة غير صحيح")
             return
         }
 
         if (fromVerse < 1 || toVerse < fromVerse) {
-            deliverError(
-                callback,
-                "نطاق الآيات غير صحيح"
-            )
+            deliverError(callback, "نطاق الآيات غير صحيح")
             return
         }
 
         executor.execute {
 
-            var connection: HttpURLConnection? = null
-
             try {
 
-                val url = URL(
-                    "$baseUrl/$surahNumber/quran-uthmani"
+                // تحميل القرآن باللغة العربية
+                val arabicData = fetchSurahData(
+                    surahNumber,
+                    "quran-uthmani"
                 )
 
-                connection =
-                    url.openConnection() as HttpURLConnection
-
-                connection.requestMethod = "GET"
-
-                connection.connectTimeout = 15000
-                connection.readTimeout = 20000
-
-                connection.useCaches = false
-
-                connection.setRequestProperty(
-                    "Accept",
-                    "application/json"
+                // تحميل الترجمة الإنجليزية
+                val translationData = fetchSurahData(
+                    surahNumber,
+                    translationEdition
                 )
 
-                connection.setRequestProperty(
-                    "User-Agent",
-                    "AyahStudio-Android"
-                )
+                val arabicAyahs =
+                    arabicData.getJSONArray("ayahs")
 
-                val responseCode = connection.responseCode
+                val translatedAyahs =
+                    translationData.getJSONArray("ayahs")
 
-                if (responseCode != HttpURLConnection.HTTP_OK) {
-
-                    val errorMessage = try {
-                        connection.errorStream
-                            ?.bufferedReader(Charsets.UTF_8)
-                            ?.use { it.readText() }
-                    } catch (_: Exception) {
-                        null
-                    }
-
+                if (
+                    arabicAyahs.length() !=
+                    translatedAyahs.length()
+                ) {
                     throw IOException(
-                        errorMessage
-                            ?.takeIf { it.isNotBlank() }
-                            ?: "فشل الاتصال بمصدر القرآن: $responseCode"
-                    )
-                }
-
-                val response = connection.inputStream
-                    .bufferedReader(Charsets.UTF_8)
-                    .use { it.readText() }
-
-                val json = JSONObject(response)
-
-                if (json.optInt("code") != 200) {
-                    throw IOException(
-                        "مصدر القرآن لم يُرجع استجابة صحيحة"
-                    )
-                }
-
-                val data = json.getJSONObject("data")
-
-                val returnedSurah =
-                    data.getInt("number")
-
-                if (returnedSurah != surahNumber) {
-                    throw IOException(
-                        "السورة المستلمة لا تطابق السورة المطلوبة"
+                        "عدد الآيات في الترجمة لا يطابق النص العربي"
                     )
                 }
 
                 val totalVerses =
-                    data.getInt("numberOfAyahs")
+                    arabicData.getInt("numberOfAyahs")
 
                 if (toVerse > totalVerses) {
                     throw IOException(
@@ -134,25 +90,42 @@ class QuranRepository {
                     )
                 }
 
-                val ayahs = data.getJSONArray("ayahs")
-
                 val result = mutableListOf<QuranVerse>()
 
-                for (i in 0 until ayahs.length()) {
+                for (i in 0 until arabicAyahs.length()) {
 
-                    val ayah = ayahs.getJSONObject(i)
+                    val arabicAyah =
+                        arabicAyahs.getJSONObject(i)
+
+                    val translatedAyah =
+                        translatedAyahs.getJSONObject(i)
 
                     val verseNumber =
-                        ayah.getInt("numberInSurah")
+                        arabicAyah.getInt("numberInSurah")
+
+                    val translatedNumber =
+                        translatedAyah.getInt("numberInSurah")
+
+                    if (verseNumber != translatedNumber) {
+                        throw IOException(
+                            "يوجد اختلاف في ترتيب الآيات والترجمة"
+                        )
+                    }
 
                     if (verseNumber in fromVerse..toVerse) {
 
-                        val verseText =
-                            ayah.getString("text")
+                        val arabicText =
+                            arabicAyah.getString("text")
 
-                        if (verseText.isBlank()) {
+                        val englishText =
+                            translatedAyah.getString("text")
+
+                        if (
+                            arabicText.isBlank() ||
+                            englishText.isBlank()
+                        ) {
                             throw IOException(
-                                "توجد آية فارغة في البيانات المستلمة"
+                                "تعذر تحميل نص إحدى الآيات أو ترجمتها"
                             )
                         }
 
@@ -160,7 +133,8 @@ class QuranRepository {
                             QuranVerse(
                                 surahNumber = surahNumber,
                                 verseNumber = verseNumber,
-                                text = verseText
+                                text = arabicText,
+                                translation = englishText
                             )
                         )
                     }
@@ -171,9 +145,7 @@ class QuranRepository {
 
                 if (result.size != expectedCount) {
                     throw IOException(
-                        "الآيات المستلمة غير مكتملة. " +
-                        "المطلوب: $expectedCount، " +
-                        "المستلم: ${result.size}"
+                        "الآيات أو الترجمات المستلمة غير مكتملة"
                     )
                 }
 
@@ -189,24 +161,82 @@ class QuranRepository {
                         "انتهت مهلة الاتصال. حاول مرة أخرى"
 
                     is java.net.UnknownHostException ->
-                        "لا يوجد اتصال بالإنترنت أو تعذر الوصول للمصدر"
+                        "لا يوجد اتصال بالإنترنت"
 
                     is IOException ->
-                        e.message ?: "حدث خطأ أثناء تحميل الآيات"
+                        e.message ?: "حدث خطأ أثناء تحميل القرآن والترجمة"
 
                     else ->
-                        "حدث خطأ غير متوقع أثناء تحميل الآيات"
+                        "حدث خطأ أثناء تحميل الآيات والترجمة"
                 }
 
-                deliverError(
-                    callback,
-                    message
-                )
-
-            } finally {
-
-                connection?.disconnect()
+                deliverError(callback, message)
             }
+        }
+    }
+
+    private fun fetchSurahData(
+        surahNumber: Int,
+        edition: String
+    ): JSONObject {
+
+        val url = URL(
+            "$baseUrl/$surahNumber/$edition"
+        )
+
+        val connection =
+            url.openConnection() as HttpURLConnection
+
+        try {
+
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 20000
+            connection.useCaches = false
+
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+
+            connection.setRequestProperty(
+                "User-Agent",
+                "AyahStudio-Android"
+            )
+
+            if (
+                connection.responseCode !=
+                HttpURLConnection.HTTP_OK
+            ) {
+                throw IOException(
+                    "تعذر الاتصال بمصدر القرآن أو الترجمة"
+                )
+            }
+
+            val response = connection.inputStream
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+
+            val json = JSONObject(response)
+
+            if (json.optInt("code") != 200) {
+                throw IOException(
+                    "مصدر البيانات لم يُرجع استجابة صحيحة"
+                )
+            }
+
+            val data = json.getJSONObject("data")
+
+            if (data.getInt("number") != surahNumber) {
+                throw IOException(
+                    "السورة المستلمة لا تطابق السورة المطلوبة"
+                )
+            }
+
+            return data
+
+        } finally {
+            connection.disconnect()
         }
     }
 
