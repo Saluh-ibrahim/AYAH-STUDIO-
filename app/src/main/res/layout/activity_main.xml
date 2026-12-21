@@ -46,7 +46,7 @@
                 android:background="@color/gold" />
         </LinearLayout>
 
-        <!-- القسم الأول: الخلفية -->
+        <!-- 1. الخلفية -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -94,7 +94,7 @@
                 android:textSize="14sp" />
         </LinearLayout>
 
-        <!-- القسم الثاني: القرآن الكريم -->
+        <!-- 2. القرآن الكريم -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -202,7 +202,7 @@
                 android:textSize="23sp" />
         </LinearLayout>
 
-        <!-- القسم الثالث: القراء -->
+        <!-- 3. مكتبة القراء -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -265,7 +265,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- القسم الرابع: مكتبة القوالب -->
+        <!-- 4. مكتبة القوالب -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -327,7 +327,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- القسم الخامس: معاينة التصميم -->
+        <!-- 5. معاينة التصميم -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -375,7 +375,7 @@
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
-        <!-- القسم السادس: إعدادات الفيديو -->
+        <!-- 6. إعدادات الفيديو -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -415,6 +415,104 @@
                 android:buttonTint="@color/gold"
                 android:text="إظهار ترجمة الآيات الإنجليزية"
                 android:textColor="@color/text_primary" />
+        </LinearLayout>
+
+        <!-- 7. تنسيق الخطوط -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:text="٧. تنسيق الخطوط"
+            android:textColor="@color/gold"
+            android:textSize="21sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="#182A22"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="اختر نوع الخط العربي"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Spinner
+                android:id="@+id/arabicFontSpinner"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="@color/gold" />
+
+            <TextView
+                android:id="@+id/verseFontSizeValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:gravity="center"
+                android:text="حجم خط الآيات: 32"
+                android:textColor="@color/gold"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/verseFontSizeSeekBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:max="40"
+                android:progress="12"
+                android:progressTint="@color/gold"
+                android:thumbTint="@color/gold" />
+
+            <TextView
+                android:id="@+id/translationFontSizeValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:gravity="center"
+                android:text="حجم خط الترجمة: 18"
+                android:textColor="@color/gold"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/translationFontSizeSeekBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:max="30"
+                android:progress="10"
+                android:progressTint="@color/gold"
+                android:thumbTint="@color/gold" />
+
+            <TextView
+                android:id="@+id/translationGapValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:gravity="center"
+                android:text="المسافة بين الآية والترجمة: 12"
+                android:textColor="@color/gold"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/translationGapSeekBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:max="40"
+                android:progress="12"
+                android:progressTint="@color/gold"
+                android:thumbTint="@color/gold" />
+
         </LinearLayout>
 
         <!-- إنشاء الفيديو -->
