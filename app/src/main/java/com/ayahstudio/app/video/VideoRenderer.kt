@@ -12,14 +12,12 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.text.Layout
 import android.text.StaticLayout
-import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import com.ayahstudio.app.data.EditorSettings
 import com.ayahstudio.app.data.TemplateAlignment
 import com.ayahstudio.app.data.VideoTemplate
 import com.ayahstudio.app.data.WatermarkPosition
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * محرك رسم إطارات الفيديو القرآني.
@@ -242,17 +240,20 @@ object VideoRenderer {
                     null
                 }
 
-                // إذا لم تكن صورة، نحاول استخراج إطار من فيديو.
+                // استخراج إطار من الفيديو إذا لم تكن الخلفية صورة.
                 if (backgroundBitmap == null) {
+
                     val retriever = MediaMetadataRetriever()
 
                     try {
                         retriever.setDataSource(context, uri)
+
                         backgroundBitmap =
                             retriever.getFrameAtTime(
                                 0,
                                 MediaMetadataRetriever.OPTION_CLOSEST_SYNC
                             )
+
                     } catch (_: Exception) {
                         backgroundBitmap = null
                     } finally {
@@ -320,7 +321,9 @@ object VideoRenderer {
             top + scaledHeight
         )
 
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val paint = Paint(
+            Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
+        )
 
         canvas.drawBitmap(
             bitmap,
@@ -413,7 +416,7 @@ object VideoRenderer {
     }
 
     /**
-     * رسم النص مع دعم العربية واتجاه RTL.
+     * رسم النص مع دعم العربية.
      */
     private fun drawText(
         canvas: Canvas,
@@ -433,6 +436,7 @@ object VideoRenderer {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.textSize = textSize
             this.color = color
+
             typeface = if (bold) {
                 Typeface.create(
                     Typeface.DEFAULT,
@@ -454,11 +458,18 @@ object VideoRenderer {
         }
 
         val layoutAlignment = when (alignment) {
-            TemplateAlignment.CENTER -> Layout.Alignment.ALIGN_CENTER
-            TemplateAlignment.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
-            TemplateAlignment.LEFT -> Layout.Alignment.ALIGN_NORMAL
+            TemplateAlignment.CENTER ->
+                Layout.Alignment.ALIGN_CENTER
+
+            TemplateAlignment.RIGHT ->
+                Layout.Alignment.ALIGN_OPPOSITE
+
+            TemplateAlignment.LEFT ->
+                Layout.Alignment.ALIGN_NORMAL
         }
 
+        // استخدام المُنشئ المتوافق مع إصدارات Android.
+        // اتجاه النص يُحدد تلقائياً حسب أول حرف قوي.
         val layout = StaticLayout(
             text,
             paint,
@@ -466,17 +477,20 @@ object VideoRenderer {
             layoutAlignment,
             1.25f,
             0.2f,
-            true,
-            if (rtl) TextDirectionHeuristics.RTL
-            else TextDirectionHeuristics.LTR
+            true
         )
 
         val saveCount = canvas.save()
 
         val left = when (alignment) {
-            TemplateAlignment.CENTER -> centerX - maxWidth / 2f
-            TemplateAlignment.RIGHT -> centerX - maxWidth.toFloat()
-            TemplateAlignment.LEFT -> centerX
+            TemplateAlignment.CENTER ->
+                centerX - maxWidth / 2f
+
+            TemplateAlignment.RIGHT ->
+                centerX - maxWidth.toFloat()
+
+            TemplateAlignment.LEFT ->
+                centerX
         }
 
         canvas.translate(left, topY)
@@ -499,12 +513,21 @@ object VideoRenderer {
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = parseColor(settings.watermarkColor)
-            textSize = settings.watermarkFontSize.coerceIn(8f, 40f) * density
+
+            textSize =
+                settings.watermarkFontSize.coerceIn(8f, 40f) * density
+
             typeface = Typeface.create(
                 Typeface.DEFAULT,
                 Typeface.NORMAL
             )
-            setShadowLayer(3f * density, 1f, 1f, Color.BLACK)
+
+            setShadowLayer(
+                3f * density,
+                1f,
+                1f,
+                Color.BLACK
+            )
         }
 
         val text = settings.watermarkText
@@ -512,9 +535,11 @@ object VideoRenderer {
         val margin = 28f * density
 
         val fontMetrics = paint.fontMetrics
-        val textHeight = fontMetrics.descent - fontMetrics.ascent
+        val textHeight =
+            fontMetrics.descent - fontMetrics.ascent
 
         val x = when (settings.watermarkPosition) {
+
             WatermarkPosition.TOP_RIGHT,
             WatermarkPosition.BOTTOM_RIGHT ->
                 width - textWidth - margin
@@ -528,6 +553,7 @@ object VideoRenderer {
         }
 
         val y = when (settings.watermarkPosition) {
+
             WatermarkPosition.TOP_RIGHT,
             WatermarkPosition.TOP_LEFT ->
                 margin + textHeight
@@ -550,6 +576,7 @@ object VideoRenderer {
         value: String,
         fallback: Int = Color.WHITE
     ): Int {
+
         return try {
             Color.parseColor(value)
         } catch (_: Exception) {
