@@ -1,5 +1,6 @@
 package com.ayahstudio.app
 
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
@@ -21,6 +22,7 @@ import com.ayahstudio.app.data.ReaderRepository
 import com.ayahstudio.app.data.TemplateRepository
 import com.ayahstudio.app.data.VideoAspectRatio
 import com.ayahstudio.app.databinding.ActivityMainBinding
+import com.ayahstudio.app.editor.TemplateAdapter
 import com.ayahstudio.app.video.VideoExporter
 import com.ayahstudio.app.video.VideoFrame
 import com.ayahstudio.app.video.VideoRenderer
@@ -50,15 +52,20 @@ class MainActivity : AppCompatActivity() {
     private var requestId = 0
     private var audioRequestId = 0
     private var exportRequestId = 0
+    private var previewRequestId = 0
 
     private var selectedBackground: Uri? = null
-    private var backgroundType: String? = null
 
     private var loadedVerses: List<QuranVerse> = emptyList()
 
     private var loadedSurahNumber: Int? = null
     private var loadedFromVerse: Int? = null
     private var loadedToVerse: Int? = null
+
+    private var selectedTemplate =
+        TemplateRepository.getDefault()
+
+    private var displayedPreviewBitmap: Bitmap? = null
 
     private var isPreparingVideo = false
 
@@ -82,7 +89,7 @@ class MainActivity : AppCompatActivity() {
             ActivityResultContracts.GetContent()
         ) { uri ->
             uri?.let {
-                setBackground(it, "صورة")
+                setBackground(it)
             }
         }
 
@@ -91,7 +98,7 @@ class MainActivity : AppCompatActivity() {
             ActivityResultContracts.GetContent()
         ) { uri ->
             uri?.let {
-                setBackground(it, "فيديو")
+                setBackground(it)
             }
         }
 
@@ -104,13 +111,17 @@ class MainActivity : AppCompatActivity() {
         videoExporter = VideoExporter(this)
 
         setupSurahList()
+        setupTemplateList()
         setupReaderList()
         setupVideoSizeList()
         setupPreviewSize()
         setupBackgroundPickers()
         setupFetchVersesButton()
         setupRecitationButtons()
+        setupTranslationOption()
         setupCreateButton()
+
+        updatePreview()
     }
 
     private fun showMessage(message: String) {
@@ -120,6 +131,10 @@ class MainActivity : AppCompatActivity() {
             Toast.LENGTH_LONG
         ).show()
     }
+
+    // ==========================================
+    // السور القرآنية
+    // ==========================================
 
     private fun setupSurahList() {
 
@@ -134,9 +149,60 @@ class MainActivity : AppCompatActivity() {
         )
 
         binding.surahSpinner.adapter = adapter
+
+        binding.surahSpinner.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
+
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    updatePreview()
+                }
+
+                override fun onNothingSelected(
+                    parent: AdapterView<*>?
+                ) {
+                }
+            }
     }
 
-    // تحميل القراء والروايات من الإنترنت
+    // ==========================================
+    // مكتبة القوالب
+    // ==========================================
+
+    private fun setupTemplateList() {
+
+        val templates = TemplateRepository.getAll()
+
+        binding.templateCount.text =
+            "عدد القوالب: ${templates.size}"
+
+        binding.selectedTemplateName.text =
+            selectedTemplate.name
+
+        binding.templateList.adapter = TemplateAdapter(
+            this,
+            templates
+        ) { template ->
+
+            selectedTemplate = template
+
+            binding.selectedTemplateName.text =
+                template.name
+
+            updatePreview()
+
+            binding.previewStatus.text =
+                "تم اختيار قالب: ${template.name}"
+        }
+    }
+
+    // ==========================================
+    // مكتبة القراء
+    // ==========================================
 
     private fun setupReaderList() {
 
@@ -170,8 +236,8 @@ class MainActivity : AppCompatActivity() {
                         availableReaders.isNotEmpty()
 
                     binding.readerStatus.text =
-                        "تم تحميل " + availableReaders.size +
-                                " تسجيلاً لقارئ ورواية. اختر القارئ."
+                        "تم تحميل ${availableReaders.size} تسجيلاً لقارئ ورواية"
+
                 }
 
                 override fun onError(message: String) {
@@ -198,9 +264,9 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    // ربط القراء الذين لديهم مصدر آيات منفصلة
-
-    private fun getReaderEdition(reader: ReaderOption): String? {
+    private fun getReaderEdition(
+        reader: ReaderOption
+    ): String? {
 
         val name = reader.readerName.trim()
 
@@ -218,6 +284,10 @@ class MainActivity : AppCompatActivity() {
             else -> null
         }
     }
+
+    // ==========================================
+    // أبعاد الفيديو
+    // ==========================================
 
     private fun setupVideoSizeList() {
 
@@ -240,6 +310,26 @@ class MainActivity : AppCompatActivity() {
         binding.videoSizeSpinner.adapter = adapter
     }
 
+    private fun getSelectedAspectRatio(): VideoAspectRatio {
+
+        return when (
+            binding.videoSizeSpinner.selectedItemPosition
+        ) {
+            0 -> VideoAspectRatio.VERTICAL
+            1 -> VideoAspectRatio.SQUARE
+            else -> VideoAspectRatio.HORIZONTAL
+        }
+    }
+
+    private fun getVideoDimensions(): Pair<Int, Int> {
+
+        return when (getSelectedAspectRatio()) {
+            VideoAspectRatio.VERTICAL -> Pair(480, 854)
+            VideoAspectRatio.SQUARE -> Pair(480, 480)
+            VideoAspectRatio.HORIZONTAL -> Pair(854, 480)
+        }
+    }
+
     private fun setupPreviewSize() {
 
         binding.videoSizeSpinner.onItemSelectedListener =
@@ -252,6 +342,7 @@ class MainActivity : AppCompatActivity() {
                     id: Long
                 ) {
                     updatePreviewSize(position)
+                    updatePreview()
                 }
 
                 override fun onNothingSelected(
@@ -293,6 +384,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ==========================================
+    // إعدادات الترجمة
+    // ==========================================
+
+    private fun setupTranslationOption() {
+
+        binding.translationCheckBox.setOnCheckedChangeListener {
+                _, _ ->
+
+            updatePreview()
+        }
+    }
+
+    // ==========================================
+    // الخلفيات
+    // ==========================================
+
     private fun setupBackgroundPickers() {
 
         binding.pickImageButton.setOnClickListener {
@@ -304,29 +412,204 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setBackground(uri: Uri, type: String) {
+    private fun setBackground(uri: Uri) {
 
         selectedBackground = uri
-        backgroundType = type
 
         binding.selectedFile.text =
-            "تم اختيار $type بنجاح"
+            "تم اختيار الخلفية بنجاح"
 
-        if (type == "صورة") {
+        updatePreview()
 
-            binding.previewBackgroundImage.setImageURI(uri)
+        binding.previewStatus.text =
+            "جارٍ تحديث المعاينة..."
+    }
 
-            binding.previewStatus.text =
-                "تم عرض الصورة في المعاينة"
+    // ==========================================
+    // إعدادات التصميم
+    // ==========================================
 
-        } else {
+    private fun createEditorSettings(
+        template: com.ayahstudio.app.data.VideoTemplate,
+        ratio: VideoAspectRatio,
+        background: Uri?,
+        translationEnabled: Boolean
+    ): EditorSettings {
 
-            binding.previewBackgroundImage.setImageURI(null)
+        return EditorSettings(
 
-            binding.previewStatus.text =
-                "تم اختيار الفيديو كخلفية"
+            selectedTemplateId = template.id,
+
+            aspectRatio = ratio,
+
+            verseFontSize = template.fontSizeSp,
+
+            verseTextColor = template.textColor,
+
+            verseBold = template.textBold,
+
+            verseAlignment = template.alignment,
+
+            translationEnabled = translationEnabled,
+
+            translationFontSize = template.translationFontSizeSp,
+
+            translationTextColor = template.translationColor,
+
+            showSurahName = template.showSurahName,
+
+            showVerseNumber = template.showVerseNumber,
+
+            showBismillah = template.showBismillah,
+
+            watermarkEnabled = template.watermarkEnabled,
+
+            watermarkColor = template.watermarkColor,
+
+            watermarkFontSize = template.watermarkSizeSp,
+
+            backgroundUri = background?.toString(),
+
+            backgroundColor = template.backgroundColor,
+
+            backgroundOverlayColor = template.overlayColor,
+
+            decorationEnabled = template.decorationEnabled
+        )
+    }
+
+    // ==========================================
+    // المعاينة الحقيقية
+    // ==========================================
+
+    private fun updatePreview() {
+
+        if (!::binding.isInitialized) return
+
+        previewRequestId++
+
+        val currentRequest = previewRequestId
+
+        val template = selectedTemplate
+
+        val background = selectedBackground
+
+        val ratio = getSelectedAspectRatio()
+
+        val dimensions = getVideoDimensions()
+
+        val translationEnabled =
+            binding.translationCheckBox.isChecked
+
+        val surahName =
+            if (binding.surahSpinner.selectedItem != null) {
+                binding.surahSpinner.selectedItem.toString()
+            } else {
+                ""
+            }
+
+        val verse = loadedVerses.firstOrNull()
+
+        val verseText = verse?.text
+            ?: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+
+        val translationText =
+            if (translationEnabled) {
+                verse?.translation ?: ""
+            } else {
+                ""
+            }
+
+        val settings = createEditorSettings(
+            template,
+            ratio,
+            background,
+            translationEnabled
+        )
+
+        binding.previewStatus.text =
+            "جارٍ تجهيز المعاينة..."
+
+        worker.execute {
+
+            var bitmap: Bitmap? = null
+
+            try {
+
+                bitmap = VideoRenderer.renderFrame(
+                    context = this@MainActivity,
+                    settings = settings,
+                    template = template,
+                    verseText = verseText,
+                    surahName = surahName,
+                    verseNumber = verse?.verseNumber ?: 0,
+                    translationText = translationText,
+                    width = dimensions.first,
+                    height = dimensions.second
+                )
+
+                runOnUiThread {
+
+                    if (
+                        currentRequest != previewRequestId ||
+                        isFinishing ||
+                        isDestroyed
+                    ) {
+                        bitmap?.recycle()
+                        return@runOnUiThread
+                    }
+
+                    val oldBitmap = displayedPreviewBitmap
+
+                    displayedPreviewBitmap = bitmap
+
+                    binding.previewBackgroundImage.setImageBitmap(
+                        bitmap
+                    )
+
+                    binding.previewBackgroundImage.visibility =
+                        View.VISIBLE
+
+                    binding.previewText.visibility =
+                        View.GONE
+
+                    oldBitmap?.let {
+                        if (!it.isRecycled) {
+                            it.recycle()
+                        }
+                    }
+
+                    binding.previewStatus.text =
+                        "المعاينة جاهزة • ${template.name}"
+                }
+
+            } catch (e: Exception) {
+
+                bitmap?.let {
+                    if (!it.isRecycled) {
+                        it.recycle()
+                    }
+                }
+
+                runOnUiThread {
+
+                    if (currentRequest == previewRequestId) {
+
+                        binding.previewStatus.text =
+                            "تعذر تحديث المعاينة"
+
+                        showMessage(
+                            e.message ?: "حدث خطأ أثناء رسم المعاينة"
+                        )
+                    }
+                }
+            }
         }
     }
+
+    // ==========================================
+    // تحميل الآيات والترجمة
+    // ==========================================
 
     private fun setupFetchVersesButton() {
 
@@ -376,6 +659,7 @@ class MainActivity : AppCompatActivity() {
                     val currentId = requestId
 
                     loadedVerses = emptyList()
+
                     loadedSurahNumber = null
                     loadedFromVerse = null
                     loadedToVerse = null
@@ -383,10 +667,9 @@ class MainActivity : AppCompatActivity() {
                     binding.fetchVersesButton.isEnabled = false
 
                     binding.quranStatus.text =
-                        "جارٍ تحميل الآيات..."
+                        "جارٍ تحميل الآيات والترجمة الإنجليزية..."
 
                     binding.quranPreview.text = ""
-                    binding.previewText.text = ""
 
                     quranRepository.fetchVerses(
                         surahNumber,
@@ -421,9 +704,11 @@ class MainActivity : AppCompatActivity() {
                                 loadedToVerse = to
 
                                 binding.quranStatus.text =
-                                    "تم تحميل ${verses.size} آيات بنجاح"
+                                    "تم تحميل ${verses.size} آيات وترجماتها بنجاح"
 
                                 showVerseInPreview(0)
+
+                                updatePreview()
                             }
 
                             override fun onError(message: String) {
@@ -455,11 +740,15 @@ class MainActivity : AppCompatActivity() {
         val information =
             "$surahName • الآية ${verse.verseNumber}"
 
-        binding.quranPreview.text =
-            "$information\n\n$verseText"
+        val translation =
+            if (binding.translationCheckBox.isChecked) {
+                "\n\n${verse.translation}"
+            } else {
+                ""
+            }
 
-        binding.previewText.text =
-            "$verseText\n\n$information"
+        binding.quranPreview.text =
+            "$information\n\n$verseText$translation"
 
         binding.previewStatus.text =
             "الآية ${index + 1} من ${loadedVerses.size}"
@@ -476,10 +765,15 @@ class MainActivity : AppCompatActivity() {
         binding.quranStatus.text = message
 
         binding.quranPreview.text = ""
-        binding.previewText.text = ""
 
         binding.fetchVersesButton.isEnabled = true
+
+        updatePreview()
     }
+
+    // ==========================================
+    // تشغيل التلاوة
+    // ==========================================
 
     private fun setupRecitationButtons() {
 
@@ -522,17 +816,15 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            val reader = selectedReader.readerName
-
             val edition = getReaderEdition(selectedReader)
 
             if (edition == null) {
 
                 binding.readerStatus.text =
-                    "التسجيل الصوتي لهذا القارئ غير مربوط بعد"
+                    "هذا القارئ غير مربوط بمصدر الآيات المنفصلة حالياً"
 
                 showMessage(
-                    "هذا القارئ غير مربوط بمصدر صوت يدعم الآيات المنفصلة حالياً"
+                    "مصدر هذا القارئ غير مدعوم للتشغيل الحالي"
                 )
 
                 return@setOnClickListener
@@ -543,7 +835,7 @@ class MainActivity : AppCompatActivity() {
                 from,
                 to,
                 edition,
-                reader
+                selectedReader.readerName
             )
         }
 
@@ -701,6 +993,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ==========================================
+    // إنشاء الفيديو
+    // ==========================================
+
     private fun setupCreateButton() {
 
         binding.createButton.setOnClickListener {
@@ -769,12 +1065,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         val reader = selectedReader.readerName
+
         val edition = getReaderEdition(selectedReader)
 
         if (edition == null) {
 
             showMessage(
-                "اختر قارئاً مربوطاً بمصدر صوت متاح"
+                "هذا القارئ غير مربوط بمصدر صوت يدعم الآيات المنفصلة حالياً"
             )
 
             return
@@ -787,39 +1084,24 @@ class MainActivity : AppCompatActivity() {
         val surahName =
             binding.surahSpinner.selectedItem.toString()
 
-        val ratio = when (
-            binding.videoSizeSpinner.selectedItemPosition
-        ) {
-            0 -> VideoAspectRatio.VERTICAL
-            1 -> VideoAspectRatio.SQUARE
-            else -> VideoAspectRatio.HORIZONTAL
-        }
+        val template = selectedTemplate
 
-        val dimensions = when (ratio) {
-            VideoAspectRatio.VERTICAL -> Pair(480, 854)
-            VideoAspectRatio.SQUARE -> Pair(480, 480)
-            VideoAspectRatio.HORIZONTAL -> Pair(854, 480)
-        }
+        val ratio = getSelectedAspectRatio()
 
-        val template = TemplateRepository.getDefault()
+        val dimensions = getVideoDimensions()
 
-        val settings = EditorSettings(
-            aspectRatio = ratio,
-            backgroundUri = background.toString(),
-            backgroundColor = template.backgroundColor,
-            verseTextColor = template.textColor,
-            verseFontSize = template.fontSizeSp,
-            verseBold = template.textBold,
-            verseAlignment = template.alignment,
-            showSurahName = template.showSurahName,
-            showVerseNumber = template.showVerseNumber,
-            showBismillah = template.showBismillah,
-            watermarkEnabled = false,
-            decorationEnabled = template.decorationEnabled,
-            translationEnabled = false
+        val translationEnabled =
+            binding.translationCheckBox.isChecked
+
+        val settings = createEditorSettings(
+            template,
+            ratio,
+            background,
+            translationEnabled
         )
 
         isPreparingVideo = true
+
         binding.createButton.isEnabled = false
 
         binding.previewStatus.text =
@@ -832,6 +1114,7 @@ class MainActivity : AppCompatActivity() {
         worker.execute {
 
             val downloadedAudio = mutableListOf<File>()
+
             val frames = mutableListOf<VideoFrame>()
 
             try {
@@ -849,6 +1132,10 @@ class MainActivity : AppCompatActivity() {
 
                 for (index in audioUrls.indices) {
 
+                    if (currentExportId != exportRequestId) {
+                        throw Exception("تم إلغاء عملية إنشاء الفيديو")
+                    }
+
                     val audioFile = downloadAudio(
                         audioUrls[index],
                         currentExportId,
@@ -861,6 +1148,13 @@ class MainActivity : AppCompatActivity() {
 
                     val verse = verses[index]
 
+                    val translationText =
+                        if (translationEnabled) {
+                            verse.translation
+                        } else {
+                            ""
+                        }
+
                     val bitmap = VideoRenderer.renderFrame(
                         context = this@MainActivity,
                         settings = settings,
@@ -868,7 +1162,7 @@ class MainActivity : AppCompatActivity() {
                         verseText = verse.text,
                         surahName = surahName,
                         verseNumber = verse.verseNumber,
-                        translationText = "",
+                        translationText = translationText,
                         width = dimensions.first,
                         height = dimensions.second
                     )
@@ -885,8 +1179,9 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread {
 
                         if (currentExportId == exportRequestId) {
+
                             binding.previewStatus.text =
-                                "تجهيز الإطارات: $progress من ${verses.size}"
+                                "تجهيز الفيديو: $progress من ${verses.size}"
                         }
                     }
                 }
@@ -894,9 +1189,13 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
 
                     if (currentExportId != exportRequestId) {
+
                         frames.forEach {
-                            if (!it.bitmap.isRecycled) it.bitmap.recycle()
+                            if (!it.bitmap.isRecycled) {
+                                it.bitmap.recycle()
+                            }
                         }
+
                         return@runOnUiThread
                     }
 
@@ -912,6 +1211,7 @@ class MainActivity : AppCompatActivity() {
                             override fun onCompleted(outputFile: File) {
 
                                 isPreparingVideo = false
+
                                 binding.createButton.isEnabled = true
 
                                 binding.previewStatus.text =
@@ -925,6 +1225,7 @@ class MainActivity : AppCompatActivity() {
                             override fun onError(message: String) {
 
                                 isPreparingVideo = false
+
                                 binding.createButton.isEnabled = true
 
                                 binding.previewStatus.text =
@@ -935,8 +1236,9 @@ class MainActivity : AppCompatActivity() {
                         }
                     )
 
-                    // محرك التصدير يحفظ الصور المؤقتة
-                    // قبل عودة الدالة.
+                    // VideoExporter يحفظ الصور المؤقتة
+                    // قبل انتهاء استدعاء export.
+
                     frames.forEach {
                         if (!it.bitmap.isRecycled) {
                             it.bitmap.recycle()
@@ -954,9 +1256,12 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
 
-                    if (currentExportId != exportRequestId) return@runOnUiThread
+                    if (currentExportId != exportRequestId) {
+                        return@runOnUiThread
+                    }
 
                     isPreparingVideo = false
+
                     binding.createButton.isEnabled = true
 
                     binding.previewStatus.text =
@@ -969,6 +1274,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    // ==========================================
+    // روابط التلاوة
+    // ==========================================
 
     private fun fetchAudioUrls(
         surahNumber: Int,
@@ -1031,6 +1340,10 @@ class MainActivity : AppCompatActivity() {
             connection.disconnect()
         }
     }
+
+    // ==========================================
+    // تنزيل الملفات الصوتية
+    // ==========================================
 
     private fun downloadAudio(
         audioUrl: String,
@@ -1117,6 +1430,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ==========================================
+    // مدة الصوت
+    // ==========================================
+
     private fun getAudioDuration(file: File): Long {
 
         val retriever = MediaMetadataRetriever()
@@ -1140,11 +1457,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ==========================================
+    // إغلاق الموارد
+    // ==========================================
+
     override fun onDestroy() {
 
         requestId++
         audioRequestId++
         exportRequestId++
+        previewRequestId++
 
         try {
             videoExporter.cancel()
@@ -1153,6 +1475,16 @@ class MainActivity : AppCompatActivity() {
 
         audioPlayer?.release()
         audioPlayer = null
+
+        binding.previewBackgroundImage.setImageDrawable(null)
+
+        displayedPreviewBitmap?.let {
+            if (!it.isRecycled) {
+                it.recycle()
+            }
+        }
+
+        displayedPreviewBitmap = null
 
         worker.shutdownNow()
 
