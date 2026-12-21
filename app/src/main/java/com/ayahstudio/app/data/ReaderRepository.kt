@@ -8,12 +8,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-/**
- * يمثل قارئاً مع رواية محددة.
- *
- * قد يظهر القارئ أكثر من مرة إذا كان لديه
- * أكثر من رواية أو تسجيل.
- */
 data class ReaderOption(
     val readerId: Int,
     val readerName: String,
@@ -48,7 +42,6 @@ class ReaderRepository {
 
     interface Callback {
         fun onSuccess(readers: List<ReaderOption>)
-
         fun onError(message: String)
     }
 
@@ -67,9 +60,46 @@ class ReaderRepository {
     private val apiUrl =
         "https://mp3quran.net/api/v3/reciters?language=ar"
 
-    /**
-     * تحميل جميع القراء والروايات المتاحة.
-     */
+    // ترتيب القراء المعتمد في AYAH STUDIO
+    private val preferredReaders = listOf(
+        "إسلام صبحي",
+        "عبد الرحمن مسعد",
+        "منصور السالمي",
+        "ياسر الدوسري",
+        "ماهر المعيقلي",
+        "مشاري العفاسي",
+        "إدريس أبكر",
+        "محمود خليل الحصري",
+        "أحمد العجمي",
+        "محمد الحيدان"
+    )
+
+    private fun normalizeArabic(value: String): String {
+
+        return value
+            .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+            .replace("أ", "ا")
+            .replace("إ", "ا")
+            .replace("آ", "ا")
+            .replace("ى", "ي")
+            .replace("ـ", "")
+            .replace(" ", "")
+            .trim()
+    }
+
+    private fun getReaderOrder(name: String): Int {
+
+        val normalized = normalizeArabic(name)
+
+        return preferredReaders.indexOfFirst {
+            normalizeArabic(it) == normalized ||
+                normalized.contains(normalizeArabic(it)) ||
+                normalizeArabic(it).contains(normalized)
+        }.let {
+            if (it == -1) Int.MAX_VALUE else it
+        }
+    }
+
     fun fetchReaders(
         forceRefresh: Boolean = false,
         callback: Callback
@@ -81,10 +111,7 @@ class ReaderRepository {
         }
 
         if (!forceRefresh && cachedReaders.isNotEmpty()) {
-            deliverSuccess(
-                callback,
-                cachedReaders
-            )
+            deliverSuccess(callback, cachedReaders)
             return
         }
 
@@ -113,11 +140,12 @@ class ReaderRepository {
                     "AYAH-STUDIO-Android"
                 )
 
-                val responseCode = connection.responseCode
-
-                if (responseCode != HttpURLConnection.HTTP_OK) {
+                if (
+                    connection.responseCode !=
+                    HttpURLConnection.HTTP_OK
+                ) {
                     throw IOException(
-                        "تعذر تحميل قائمة القراء: $responseCode"
+                        "تعذر تحميل قائمة القراء"
                     )
                 }
 
@@ -151,6 +179,11 @@ class ReaderRepository {
                         readerId <= 0 ||
                         readerName.isBlank()
                     ) {
+                        continue
+                    }
+
+                    // نعرض القراء العشرة المطلوبين فقط
+                    if (getReaderOrder(readerName) == Int.MAX_VALUE) {
                         continue
                     }
 
@@ -205,18 +238,18 @@ class ReaderRepository {
                     }
                 }
 
-                if (result.isEmpty()) {
-                    throw IOException(
-                        "لم يتم العثور على تسجيلات صوتية صالحة"
-                    )
-                }
-
                 val sortedResult = result.sortedWith(
                     compareBy(
-                        { it.readerName },
+                        { getReaderOrder(it.readerName) },
                         { it.recitationName }
                     )
                 )
+
+                if (sortedResult.isEmpty()) {
+                    throw IOException(
+                        "لم يتم العثور على تسجيلات للقراء المطلوبين"
+                    )
+                }
 
                 cachedReaders = sortedResult
 
@@ -236,17 +269,13 @@ class ReaderRepository {
                         "تحقق من اتصال الإنترنت"
 
                     is IOException ->
-                        e.message
-                            ?: "تعذر تحميل قائمة القراء"
+                        e.message ?: "تعذر تحميل قائمة القراء"
 
                     else ->
-                        "حدث خطأ غير متوقع أثناء تحميل القراء"
+                        "حدث خطأ أثناء تحميل قائمة القراء"
                 }
 
-                deliverError(
-                    callback,
-                    message
-                )
+                deliverError(callback, message)
 
             } finally {
                 connection?.disconnect()
@@ -254,34 +283,19 @@ class ReaderRepository {
         }
     }
 
-    /**
-     * تحويل قائمة السور القادمة من الخادم
-     * إلى مجموعة أرقام صحيحة.
-     */
-    private fun parseSurahList(
-        value: String
-    ): Set<Int> {
+    private fun parseSurahList(value: String): Set<Int> {
 
-        if (value.isBlank()) {
-            return emptySet()
-        }
+        if (value.isBlank()) return emptySet()
 
         return value.split(",")
-            .mapNotNull { item ->
-                item.trim().toIntOrNull()
-            }
+            .mapNotNull { it.trim().toIntOrNull() }
             .filter { it in 1..114 }
             .toSet()
     }
 
-    /**
-     * البحث عن القراء بالاسم.
-     */
-    fun searchReaders(
-        query: String
-    ): List<ReaderOption> {
+    fun searchReaders(query: String): List<ReaderOption> {
 
-        val searchText = query.trim()
+        val searchText = normalizeArabic(query)
 
         if (searchText.isBlank()) {
             return cachedReaders
@@ -289,20 +303,14 @@ class ReaderRepository {
 
         return cachedReaders.filter { reader ->
 
-            reader.readerName.contains(
-                searchText,
-                ignoreCase = true
-            ) ||
-            reader.recitationName.contains(
-                searchText,
-                ignoreCase = true
-            )
+            normalizeArabic(reader.readerName)
+                .contains(searchText) ||
+
+            normalizeArabic(reader.recitationName)
+                .contains(searchText)
         }
     }
 
-    /**
-     * إرجاع القائمة المحملة حالياً.
-     */
     fun getCachedReaders(): List<ReaderOption> {
         return cachedReaders
     }
@@ -311,7 +319,6 @@ class ReaderRepository {
         callback: Callback,
         readers: List<ReaderOption>
     ) {
-
         mainHandler.post {
             if (!isClosed) {
                 callback.onSuccess(readers)
@@ -323,7 +330,6 @@ class ReaderRepository {
         callback: Callback,
         message: String
     ) {
-
         mainHandler.post {
             if (!isClosed) {
                 callback.onError(message)
