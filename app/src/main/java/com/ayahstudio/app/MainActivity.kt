@@ -16,6 +16,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.ayahstudio.app.data.EditorSettings
 import com.ayahstudio.app.data.QuranRepository
 import com.ayahstudio.app.data.QuranVerse
+import com.ayahstudio.app.data.ReaderOption
+import com.ayahstudio.app.data.ReaderRepository
 import com.ayahstudio.app.data.TemplateRepository
 import com.ayahstudio.app.data.VideoAspectRatio
 import com.ayahstudio.app.databinding.ActivityMainBinding
@@ -35,6 +37,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
 
     private val quranRepository = QuranRepository()
+    private val readerRepository = ReaderRepository()
+
+    private var availableReaders: List<ReaderOption> = emptyList()
 
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -131,30 +136,87 @@ class MainActivity : AppCompatActivity() {
         binding.surahSpinner.adapter = adapter
     }
 
+    // تحميل القراء والروايات من الإنترنت
+
     private fun setupReaderList() {
 
-        val readers = listOf(
-            "إسلام صبحي",
-            "عبد الرحمن مسعد",
-            "منصور السالمي",
-            "مشاري العفاسي",
-            "ماهر المعيقلي",
-            "عبد الباسط عبد الصمد",
-            "محمود خليل الحصري",
-            "سعد الغامدي"
-        )
+        binding.readerStatus.text =
+            "جارٍ تحميل مكتبة القراء من الإنترنت..."
 
-        val adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
-            readers
-        )
+        binding.readerSpinner.isEnabled = false
 
-        adapter.setDropDownViewResource(
-            android.R.layout.simple_spinner_dropdown_item
-        )
+        readerRepository.fetchReaders(
+            forceRefresh = true,
 
-        binding.readerSpinner.adapter = adapter
+            callback = object : ReaderRepository.Callback {
+
+                override fun onSuccess(readers: List<ReaderOption>) {
+
+                    availableReaders = readers
+
+                    val adapter = ArrayAdapter(
+                        this@MainActivity,
+                        android.R.layout.simple_spinner_item,
+                        availableReaders
+                    )
+
+                    adapter.setDropDownViewResource(
+                        android.R.layout.simple_spinner_dropdown_item
+                    )
+
+                    binding.readerSpinner.adapter = adapter
+
+                    binding.readerSpinner.isEnabled =
+                        availableReaders.isNotEmpty()
+
+                    binding.readerStatus.text =
+                        "تم تحميل " + availableReaders.size +
+                                " تسجيلاً لقارئ ورواية. اختر القارئ."
+                }
+
+                override fun onError(message: String) {
+
+                    availableReaders = emptyList()
+
+                    binding.readerSpinner.isEnabled = false
+
+                    binding.readerStatus.text =
+                        "تعذر تحميل القراء: $message"
+
+                    showMessage(
+                        "تعذر تحميل مكتبة القراء. تحقق من الإنترنت."
+                    )
+                }
+            }
+        )
+    }
+
+    private fun getSelectedReader(): ReaderOption? {
+
+        return availableReaders.getOrNull(
+            binding.readerSpinner.selectedItemPosition
+        )
+    }
+
+    // ربط القراء الذين لديهم مصدر آيات منفصلة
+
+    private fun getReaderEdition(reader: ReaderOption): String? {
+
+        val name = reader.readerName.trim()
+
+        return when {
+
+            name.contains("مشاري العفاسي") ->
+                "ar.alafasy"
+
+            name.contains("عبد الباسط") ->
+                "ar.abdulbasit"
+
+            name.contains("الحصري") ->
+                "ar.husary"
+
+            else -> null
+        }
     }
 
     private fun setupVideoSizeList() {
@@ -223,6 +285,7 @@ class MainActivity : AppCompatActivity() {
             val newHeight = (frameWidth * ratio).toInt()
 
             val params = binding.previewFrame.layoutParams
+
             params.height = newHeight
 
             binding.previewFrame.layoutParams = params
@@ -286,18 +349,21 @@ class MainActivity : AppCompatActivity() {
             when {
 
                 from == null || to == null -> {
+
                     showQuranError(
                         "أدخل رقم الآية بشكل صحيح"
                     )
                 }
 
                 from < 1 || to < from -> {
+
                     showQuranError(
                         "نطاق الآيات غير صحيح"
                     )
                 }
 
                 to > totalVerses -> {
+
                     showQuranError(
                         "السورة تحتوي على $totalVerses آيات فقط"
                     )
@@ -340,13 +406,16 @@ class MainActivity : AppCompatActivity() {
                                 val expected = to - from + 1
 
                                 if (verses.size != expected) {
+
                                     showQuranError(
                                         "الآيات المستلمة غير مكتملة"
                                     )
+
                                     return
                                 }
 
                                 loadedVerses = verses
+
                                 loadedSurahNumber = surahNumber
                                 loadedFromVerse = from
                                 loadedToVerse = to
@@ -399,29 +468,17 @@ class MainActivity : AppCompatActivity() {
     private fun showQuranError(message: String) {
 
         loadedVerses = emptyList()
+
         loadedSurahNumber = null
         loadedFromVerse = null
         loadedToVerse = null
 
         binding.quranStatus.text = message
+
         binding.quranPreview.text = ""
         binding.previewText.text = ""
 
         binding.fetchVersesButton.isEnabled = true
-    }
-
-    private fun getReaderEdition(reader: String): String? {
-
-        return when (reader) {
-
-            "مشاري العفاسي" -> "ar.alafasy"
-
-            "عبد الباسط عبد الصمد" -> "ar.abdulbasit"
-
-            "محمود خليل الحصري" -> "ar.husary"
-
-            else -> null
-        }
     }
 
     private fun setupRecitationButtons() {
@@ -446,14 +503,28 @@ class MainActivity : AppCompatActivity() {
                 to < from ||
                 to > surahVerseCounts[surah - 1]
             ) {
-                showMessage("أدخل نطاق الآيات بشكل صحيح أولاً")
+
+                showMessage(
+                    "أدخل نطاق الآيات بشكل صحيح أولاً"
+                )
+
                 return@setOnClickListener
             }
 
-            val reader =
-                binding.readerSpinner.selectedItem.toString()
+            val selectedReader = getSelectedReader()
 
-            val edition = getReaderEdition(reader)
+            if (selectedReader == null) {
+
+                showMessage(
+                    "قائمة القراء غير محمّلة بعد"
+                )
+
+                return@setOnClickListener
+            }
+
+            val reader = selectedReader.readerName
+
+            val edition = getReaderEdition(selectedReader)
 
             if (edition == null) {
 
@@ -461,7 +532,7 @@ class MainActivity : AppCompatActivity() {
                     "التسجيل الصوتي لهذا القارئ غير مربوط بعد"
 
                 showMessage(
-                    "هذا القارئ لم يُربط بمصدر صوت موثوق بعد"
+                    "هذا القارئ غير مربوط بمصدر صوت يدعم الآيات المنفصلة حالياً"
                 )
 
                 return@setOnClickListener
@@ -556,6 +627,7 @@ class MainActivity : AppCompatActivity() {
                             ayah.optString("audio")
 
                         if (audioUrl.isNotBlank()) {
+
                             mediaItems.add(
                                 MediaItem.fromUri(audioUrl)
                             )
@@ -569,11 +641,14 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
 
-                    if (currentId != audioRequestId) return@runOnUiThread
+                    if (currentId != audioRequestId) {
+                        return@runOnUiThread
+                    }
 
                     if (audioPlayer == null) {
 
-                        audioPlayer = ExoPlayer.Builder(this).build()
+                        audioPlayer =
+                            ExoPlayer.Builder(this).build()
 
                         audioPlayer?.addListener(
                             object : Player.Listener {
@@ -581,7 +656,11 @@ class MainActivity : AppCompatActivity() {
                                 override fun onPlaybackStateChanged(
                                     playbackState: Int
                                 ) {
-                                    if (playbackState == Player.STATE_ENDED) {
+
+                                    if (
+                                        playbackState == Player.STATE_ENDED
+                                    ) {
+
                                         binding.readerStatus.text =
                                             "انتهت التلاوة"
                                     }
@@ -591,6 +670,7 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     audioPlayer?.setMediaItems(mediaItems)
+
                     audioPlayer?.prepare()
                     audioPlayer?.play()
 
@@ -602,7 +682,9 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
 
-                    if (currentId != audioRequestId) return@runOnUiThread
+                    if (currentId != audioRequestId) {
+                        return@runOnUiThread
+                    }
 
                     binding.readerStatus.text =
                         "تعذر تحميل التلاوة"
@@ -613,6 +695,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
             } finally {
+
                 connection?.disconnect()
             }
         }
@@ -623,7 +706,11 @@ class MainActivity : AppCompatActivity() {
         binding.createButton.setOnClickListener {
 
             if (isPreparingVideo) {
-                showMessage("هناك عملية إنشاء قيد التنفيذ")
+
+                showMessage(
+                    "هناك عملية إنشاء قيد التنفيذ"
+                )
+
                 return@setOnClickListener
             }
 
@@ -641,435 +728,10 @@ class MainActivity : AppCompatActivity() {
             when {
 
                 selectedBackground == null -> {
-                    showMessage("اختر خلفية أولاً")
-                }
-
-                from == null || to == null -> {
-                    showMessage("أدخل أرقام الآيات بشكل صحيح")
-                }
-
-                from < 1 ||
-                to < from ||
-                to > surahVerseCounts[surah - 1] -> {
-                    showMessage("نطاق الآيات غير صحيح")
-                }
-
-                loadedVerses.isEmpty() ||
-                loadedSurahNumber != surah ||
-                loadedFromVerse != from ||
-                loadedToVerse != to -> {
-                    showMessage("حمّل الآيات أولاً")
-                }
-
-                else -> {
-                    startVideoCreation(
-                        surah,
-                        from,
-                        to
-                    )
-                }
-            }
-        }
-    }
-
-    private fun startVideoCreation(
-        surahNumber: Int,
-        fromVerse: Int,
-        toVerse: Int
-    ) {
-
-        val reader =
-            binding.readerSpinner.selectedItem.toString()
-
-        val edition = getReaderEdition(reader)
-
-        if (edition == null) {
-
-            showMessage(
-                "اختر قارئاً مربوطاً بمصدر صوت متاح"
-            )
-
-            return
-        }
-
-        val background = selectedBackground ?: return
-
-        val verses = loadedVerses.toList()
-
-        val surahName =
-            binding.surahSpinner.selectedItem.toString()
-
-        val ratio = when (
-            binding.videoSizeSpinner.selectedItemPosition
-        ) {
-            0 -> VideoAspectRatio.VERTICAL
-            1 -> VideoAspectRatio.SQUARE
-            else -> VideoAspectRatio.HORIZONTAL
-        }
-
-        val dimensions = when (ratio) {
-            VideoAspectRatio.VERTICAL -> Pair(480, 854)
-            VideoAspectRatio.SQUARE -> Pair(480, 480)
-            VideoAspectRatio.HORIZONTAL -> Pair(854, 480)
-        }
-
-        val template = TemplateRepository.getDefault()
-
-        val settings = EditorSettings(
-            aspectRatio = ratio,
-            backgroundUri = background.toString(),
-            backgroundColor = template.backgroundColor,
-            verseTextColor = template.textColor,
-            verseFontSize = template.fontSizeSp,
-            verseBold = template.textBold,
-            verseAlignment = template.alignment,
-            showSurahName = template.showSurahName,
-            showVerseNumber = template.showVerseNumber,
-            showBismillah = template.showBismillah,
-            watermarkEnabled = false,
-            decorationEnabled = template.decorationEnabled,
-            translationEnabled = false
-        )
-
-        isPreparingVideo = true
-        binding.createButton.isEnabled = false
-
-        binding.previewStatus.text =
-            "جارٍ تجهيز ملفات الفيديو والصوت..."
-
-        exportRequestId++
-
-        val currentExportId = exportRequestId
-
-        worker.execute {
-
-            val downloadedAudio = mutableListOf<File>()
-            val frames = mutableListOf<VideoFrame>()
-
-            try {
-
-                val audioUrls = fetchAudioUrls(
-                    surahNumber,
-                    fromVerse,
-                    toVerse,
-                    edition
-                )
-
-                if (audioUrls.size != verses.size) {
-                    throw Exception("عدد التسجيلات لا يطابق عدد الآيات")
-                }
-
-                for (index in audioUrls.indices) {
-
-                    val audioFile = downloadAudio(
-                        audioUrls[index],
-                        currentExportId,
-                        index
-                    )
-
-                    downloadedAudio.add(audioFile)
-
-                    val duration = getAudioDuration(audioFile)
-
-                    val verse = verses[index]
-
-                    val bitmap = VideoRenderer.renderFrame(
-                        context = this@MainActivity,
-                        settings = settings,
-                        template = template,
-                        verseText = verse.text,
-                        surahName = surahName,
-                        verseNumber = verse.verseNumber,
-                        translationText = "",
-                        width = dimensions.first,
-                        height = dimensions.second
-                    )
-
-                    frames.add(
-                        VideoFrame(
-                            bitmap = bitmap,
-                            durationMs = duration
-                        )
-                    )
-
-                    val progress = index + 1
-
-                    runOnUiThread {
-
-                        if (currentExportId == exportRequestId) {
-                            binding.previewStatus.text =
-                                "تجهيز الإطارات: $progress من ${verses.size}"
-                        }
-                    }
-                }
-
-                runOnUiThread {
-
-                    if (currentExportId != exportRequestId) {
-                        frames.forEach {
-                            if (!it.bitmap.isRecycled) it.bitmap.recycle()
-                        }
-                        return@runOnUiThread
-                    }
-
-                    binding.previewStatus.text =
-                        "جارٍ إنشاء ملف الفيديو..."
-
-                    videoExporter.export(
-                        frames = frames,
-                        audioFiles = downloadedAudio,
-
-                        callback = object : VideoExporter.Callback {
-
-                            override fun onCompleted(outputFile: File) {
-
-                                isPreparingVideo = false
-                                binding.createButton.isEnabled = true
-
-                                binding.previewStatus.text =
-                                    "تم إنشاء الفيديو بنجاح"
-
-                                showMessage(
-                                    "اكتمل الفيديو بنجاح!\n${outputFile.absolutePath}"
-                                )
-                            }
-
-                            override fun onError(message: String) {
-
-                                isPreparingVideo = false
-                                binding.createButton.isEnabled = true
-
-                                binding.previewStatus.text =
-                                    "تعذر إنشاء الفيديو"
-
-                                showMessage(message)
-                            }
-                        }
-                    )
-
-                    // محرك التصدير يحفظ الصور المؤقتة
-                    // قبل عودة الدالة.
-                    frames.forEach {
-                        if (!it.bitmap.isRecycled) {
-                            it.bitmap.recycle()
-                        }
-                    }
-                }
-
-            } catch (e: Exception) {
-
-                frames.forEach {
-                    if (!it.bitmap.isRecycled) {
-                        it.bitmap.recycle()
-                    }
-                }
-
-                runOnUiThread {
-
-                    if (currentExportId != exportRequestId) return@runOnUiThread
-
-                    isPreparingVideo = false
-                    binding.createButton.isEnabled = true
-
-                    binding.previewStatus.text =
-                        "حدث خطأ أثناء تجهيز الفيديو"
 
                     showMessage(
-                        e.message ?: "تعذر تجهيز الفيديو"
+                        "اختر خلفية أولاً"
                     )
                 }
-            }
-        }
-    }
 
-    private fun fetchAudioUrls(
-        surahNumber: Int,
-        fromVerse: Int,
-        toVerse: Int,
-        edition: String
-    ): List<String> {
-
-        val url = URL(
-            "https://api.alquran.cloud/v1/surah/$surahNumber/$edition"
-        )
-
-        val connection =
-            url.openConnection() as HttpURLConnection
-
-        try {
-
-            connection.connectTimeout = 15000
-            connection.readTimeout = 20000
-
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                throw Exception("تعذر الوصول إلى مصدر التلاوة")
-            }
-
-            val response = connection.inputStream
-                .bufferedReader()
-                .use { it.readText() }
-
-            val json = JSONObject(response)
-
-            if (json.optInt("code") != 200) {
-                throw Exception("استجابة مصدر التلاوة غير صحيحة")
-            }
-
-            val ayahs =
-                json.getJSONObject("data").getJSONArray("ayahs")
-
-            val urls = mutableListOf<String>()
-
-            for (i in 0 until ayahs.length()) {
-
-                val ayah = ayahs.getJSONObject(i)
-
-                val number =
-                    ayah.getInt("numberInSurah")
-
-                if (number in fromVerse..toVerse) {
-
-                    val audio = ayah.optString("audio")
-
-                    if (audio.isNotBlank()) {
-                        urls.add(audio)
-                    }
-                }
-            }
-
-            return urls
-
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun downloadAudio(
-        audioUrl: String,
-        exportId: Int,
-        index: Int
-    ): File {
-
-        val directory = File(
-            cacheDir,
-            "ayah_audio_$exportId"
-        )
-
-        if (!directory.exists() && !directory.mkdirs()) {
-            throw Exception("تعذر إنشاء مجلد الصوت")
-        }
-
-        val destination = File(
-            directory,
-            "verse_$index.mp3"
-        )
-
-        val temporary = File(
-            directory,
-            "verse_$index.part"
-        )
-
-        val connection =
-            URL(audioUrl).openConnection() as HttpURLConnection
-
-        try {
-
-            connection.connectTimeout = 20000
-            connection.readTimeout = 30000
-
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                throw Exception("تعذر تنزيل التسجيل الصوتي")
-            }
-
-            connection.inputStream.use { input ->
-
-                FileOutputStream(temporary).use { output ->
-
-                    val buffer = ByteArray(8192)
-
-                    var count: Int
-                    var total = 0L
-
-                    while (input.read(buffer).also { count = it } != -1) {
-
-                        total += count
-
-                        if (total > 50L * 1024L * 1024L) {
-                            throw Exception("حجم التسجيل أكبر من الحد المسموح")
-                        }
-
-                        output.write(buffer, 0, count)
-                    }
-
-                    output.flush()
-                }
-            }
-
-            if (!temporary.exists() || temporary.length() == 0L) {
-                throw Exception("ملف التسجيل فارغ")
-            }
-
-            if (destination.exists()) {
-                destination.delete()
-            }
-
-            if (!temporary.renameTo(destination)) {
-                throw Exception("تعذر حفظ التسجيل الصوتي")
-            }
-
-            return destination
-
-        } finally {
-
-            connection.disconnect()
-
-            if (temporary.exists()) {
-                temporary.delete()
-            }
-        }
-    }
-
-    private fun getAudioDuration(file: File): Long {
-
-        val retriever = MediaMetadataRetriever()
-
-        try {
-
-            retriever.setDataSource(file.absolutePath)
-
-            val duration = retriever.extractMetadata(
-                MediaMetadataRetriever.METADATA_KEY_DURATION
-            )?.toLongOrNull() ?: 0L
-
-            if (duration <= 0L) {
-                throw Exception("تعذر تحديد مدة أحد التسجيلات")
-            }
-
-            return duration
-
-        } finally {
-            retriever.release()
-        }
-    }
-
-    override fun onDestroy() {
-
-        requestId++
-        audioRequestId++
-        exportRequestId++
-
-        try {
-            videoExporter.cancel()
-        } catch (_: Exception) {
-        }
-
-        audioPlayer?.release()
-        audioPlayer = null
-
-        worker.shutdownNow()
-
-        quranRepository.shutdown()
-
-        super.onDestroy()
-    }
-}
+    
